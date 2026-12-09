@@ -41,6 +41,13 @@ npm test
 npx expo start
 ```
 
-Native modules (maps, routing, llama.rn, Bluetooth) will need a development build: `npx expo run:android` / `npx expo run:ios`, or EAS.
+## Builds
+
+GitHub Actions (`.github/workflows/build.yml`) runs typecheck, lint and tests, then builds:
+
+- **Android:** release APK (signed with the debug key), `BlackoutMode.apk`
+- **iOS:** unsigned IPA, `BlackoutMode-unsigned.ipa`, for sideloading with Sideloadly or AltStore
+
+Every push to `main` publishes both as a GitHub Release (`build-<run number>`). Pull requests only build.
 
 The numbers in `src/core` (calories, litres, safe days without power) are approximate planning figures, not medical advice.
