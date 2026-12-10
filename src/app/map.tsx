@@ -104,29 +104,42 @@ export default function MapScreen() {
   );
 
   // Online, also ask the OpenStreetMap geocoder so cities and addresses outside downloaded areas show up.
+  const geocode = async (text: string, signal?: AbortSignal): Promise<SearchHit[]> => {
+    try {
+      const res = await fetch(photonUrl(text, lang, here), { signal });
+      if (!res.ok) throw new Error(String(res.status));
+      const found = parsePhoton(await res.json());
+      setOnline(found);
+      setOffline(false);
+      return found;
+    } catch {
+      if (!signal?.aborted) {
+        setOnline([]);
+        setOffline(true);
+      }
+      return [];
+    }
+  };
+
   useEffect(() => {
     if (q.length < 3) return;
     const ctrl = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(photonUrl(q, lang, here), { signal: ctrl.signal });
-        if (!res.ok) throw new Error(String(res.status));
-        setOnline(parsePhoton(await res.json()));
-        setOffline(false);
-      } catch {
-        if (!ctrl.signal.aborted) {
-          setOnline([]);
-          setOffline(true);
-        }
-      }
-    }, 450);
+    const timer = setTimeout(() => geocode(q, ctrl.signal), 450);
     return () => {
       clearTimeout(timer);
       ctrl.abort();
     };
-    // here changes every GPS fix; the geocoder only uses it as a bias, so leave it out
+    // geocode changes every render (GPS bias); typing is what should trigger it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, lang]);
+
+  /** Search button / keyboard "Search": go straight to the best match. */
+  const submit = async () => {
+    Keyboard.dismiss();
+    if (q.length < 2) return;
+    const first = localHits[0] ?? (await geocode(q))[0];
+    if (first) pick(first);
+  };
 
   const hits = q.length >= 2 ? [...localHits, ...(q.length >= 3 ? online : [])] : [];
 
@@ -264,16 +277,25 @@ export default function MapScreen() {
             </ThemedText>
           </ThemedView>
         ) : (
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t.map.search}
-            placeholderTextColor={theme.textSecondary}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            autoCorrect={false}
-            style={[styles.search, { backgroundColor: theme.background, color: theme.text }]}
-          />
+          <View style={styles.searchRow}>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t.map.search}
+              placeholderTextColor={theme.textSecondary}
+              returnKeyType="search"
+              onSubmitEditing={submit}
+              clearButtonMode="while-editing"
+              autoCorrect={false}
+              style={[styles.search, { backgroundColor: theme.background, color: theme.text }]}
+            />
+            <Pressable
+              onPress={submit}
+              accessibilityLabel={t.map.searchBtn}
+              style={({ pressed }) => [styles.searchBtn, { opacity: pressed ? 0.7 : 1 }]}>
+              <ThemedText style={styles.searchBtnText}>{t.map.searchBtn}</ThemedText>
+            </Pressable>
+          </View>
         )}
       </SafeAreaView>
 
@@ -383,7 +405,10 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, padding: Spacing.two },
-  search: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
+  searchRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'stretch' },
+  searchBtn: { backgroundColor: '#0b6cff', borderRadius: Spacing.three, paddingHorizontal: Spacing.three, justifyContent: 'center' },
+  searchBtnText: { color: '#ffffff', fontWeight: '600' },
+  search: { flex: 1, borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
   banner: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   bannerDist: { fontSize: 28, lineHeight: 34 },
   panel: { maxHeight: '42%', borderTopLeftRadius: Spacing.four, borderTopRightRadius: Spacing.four },

@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 
@@ -33,23 +34,30 @@ export function FoodCard() {
 
   const pick = async (camera: boolean) => {
     if (!active) {
-      Alert.alert(t.food.needModel);
+      Alert.alert(t.food.noModelTitle, t.food.needModel, [
+        { text: t.food.getModel, onPress: () => router.navigate('/settings') },
+        { text: t.food.add, onPress: addManual },
+        { text: t.settings.cancel, style: 'cancel' },
+      ]);
       return;
     }
-    const perm = camera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
-    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (res.canceled || !res.assets[0]) return;
-    setReading(true);
     try {
+      const perm = camera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(camera ? t.food.camDenied : t.food.galleryDenied);
+        return;
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
+      const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (res.canceled || !res.assets[0]) return;
+      setReading(true);
       const items = await readFoodPhoto(active, lang, res.assets[0].uri);
       if (items.length === 0) Alert.alert(t.food.nothingFound);
       else setDraft(items);
     } catch (e) {
-      Alert.alert(String(e));
+      Alert.alert(t.food.failed, e instanceof Error ? e.message : String(e));
     } finally {
       setReading(false);
     }
@@ -86,8 +94,8 @@ export function FoodCard() {
         <>
           {!active ? <ThemedText type="small" themeColor="textSecondary">{t.food.needModel}</ThemedText> : null}
           <View style={styles.row}>
-            <Btn label={reading ? t.food.reading : t.food.photo} onPress={() => pick(true)} disabled={reading || !active} />
-            <Btn label={t.food.gallery} onPress={() => pick(false)} disabled={reading || !active} />
+            <Btn label={reading ? t.food.reading : t.food.photo} onPress={() => pick(true)} disabled={reading} />
+            <Btn label={t.food.gallery} onPress={() => pick(false)} disabled={reading} />
           </View>
           <Btn label={t.food.add} onPress={addManual} />
         </>
