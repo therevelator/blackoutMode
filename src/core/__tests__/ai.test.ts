@@ -21,7 +21,7 @@ describe('parseFoodJson', () => {
 
 describe('guides', () => {
   it('finds guides by keywords, ignoring diacritics', () => {
-    expect(findGuides('Cum fac apa potabila?')[0].id).toBe('water-purify');
+    expect(findGuides('Cum fac apa potabila?')[0].id).toMatch(/^water/);
     expect(findGuides('Pot ține generatorul în garaj?')[0].id).toBe('co');
     expect(findGuides('ce mai faci')).toEqual([]);
   });

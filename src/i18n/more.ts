@@ -244,6 +244,9 @@ const ro = {
     title: 'Cartea de supraviețuire',
     search: 'Caută în carte (ex. arsură, apă, foc)',
     chapters: 'capitole',
+    noHits: 'Nimic găsit. Încearcă alt cuvânt sau întreabă asistentul AI.',
+    askAi: 'Întreabă asistentul',
+    groups: { aid: 'Prim ajutor', water: 'Apă și hrană', disaster: 'Dezastre', outdoor: 'În natură', home: 'Casă și familie' },
     disclaimer: 'Informații generale de prim ajutor și supraviețuire. Nu înlocuiesc un medic sau un curs de prim ajutor. În urgență sună la 112.',
   },
   settings: {
@@ -499,6 +502,9 @@ const en: More = {
     title: 'Survival book',
     search: 'Search the book (e.g. burn, water, fire)',
     chapters: 'chapters',
+    noHits: 'Nothing found. Try another word or ask the AI assistant.',
+    askAi: 'Ask the assistant',
+    groups: { aid: 'First aid', water: 'Water and food', disaster: 'Disasters', outdoor: 'Outdoors', home: 'Home and family' },
     disclaimer: 'General first-aid and survival information. It does not replace a doctor or a first-aid course. In an emergency call your local emergency number.',
   },
   settings: {

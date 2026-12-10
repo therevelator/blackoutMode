@@ -2,6 +2,8 @@
  * Small offline knowledge base the assistant answers from. Each answer cites
  * the guide it used. Short on purpose: practical steps, no diagnosis.
  */
+import { BOOK, excerpt } from '../library';
+
 export type Guide = { id: string; keywords: string[]; title: Record<'ro' | 'en', string>; body: Record<'ro' | 'en', string> };
 
 export const GUIDES: Guide[] = [
@@ -72,10 +74,25 @@ export const GUIDES: Guide[] = [
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-/** Pick the guides most relevant to a question, by keyword hits. */
+/** The survival book chapters, shaped as guides (body trimmed for the prompt). */
+const BOOK_GUIDES: Guide[] = BOOK.map((c) => ({
+  id: c.id,
+  keywords: c.keywords,
+  title: c.title,
+  body: { ro: excerpt(c, 'ro'), en: excerpt(c, 'en') },
+}));
+
+/** Pick the guides most relevant to a question, by keyword hits, from the quick guides and the book. */
 export function findGuides(question: string, max = 2): Guide[] {
   const q = norm(question);
-  return GUIDES.map((g) => ({ g, score: g.keywords.filter((k) => q.includes(norm(k))).length }))
+  const words = new Set(q.match(/[a-z0-9]+/g) ?? []);
+  // Short keywords (co, apa) must match a whole word, longer ones may match inside words.
+  const hit = (k: string) => {
+    const n = norm(k);
+    return n.length <= 3 ? words.has(n) : q.includes(n);
+  };
+  return [...GUIDES, ...BOOK_GUIDES]
+    .map((g) => ({ g, score: g.keywords.filter(hit).length }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, max)
