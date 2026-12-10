@@ -1,14 +1,300 @@
-import { Card, Screen } from '@/components/form';
+import {
+  Camera,
+  GeoJSONSource,
+  Layer,
+  Map,
+  NativeUserLocation,
+  type ViewStateChangeEvent,
+} from '@maplibre/maplibre-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeSyntheticEvent } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Btn, Row } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { BottomTabInset, Spacing } from '@/constants/theme';
+import { distance, type BBox } from '@/core/nav/geo';
+import type { Poi, PoiCategory } from '@/core/nav/pois';
+import { formatDistance, stepText } from '@/core/nav/text';
+import { useLocation } from '@/features/nav/use-location';
+import { useNavigation } from '@/features/nav/use-navigation';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  AreaTooLargeError,
+  deleteRegion,
+  downloadRegion,
+  listRegions,
+  loadRegion,
+  MAP_STYLE,
+  planDownload,
+  type DownloadProgress,
+  type Region,
+} from '@/services/regions';
 import { useSettings } from '@/state/settings';
 
+const ALL: PoiCategory[] = [
+  'hospital', 'clinic', 'pharmacy', 'police', 'fire', 'atm', 'bank', 'fuel', 'charging', 'supermarket', 'water', 'shelter',
+];
+const DEFAULT_FILTER: PoiCategory[] = ['hospital', 'clinic', 'pharmacy', 'police', 'atm', 'fuel'];
+const COLOR: Record<PoiCategory, string> = {
+  hospital: '#e5484d', clinic: '#f76b15', pharmacy: '#30a46c', police: '#3e63dd', fire: '#ce2c31', atm: '#8e4ec6',
+  bank: '#6e56cf', fuel: '#ffc53d', charging: '#12a594', supermarket: '#a18072', water: '#0090ff', shelter: '#e93d82',
+};
+
 export default function MapScreen() {
-  const { t } = useSettings();
+  const { t, lang, voice } = useSettings();
+  const theme = useTheme();
+  const { fix, denied } = useLocation();
+  const nav = useNavigation(fix?.at ?? null, lang, voice);
+
+  const [bounds, setBounds] = useState<BBox | null>(null);
+  const [regions, setRegions] = useState<Region[]>([]);
+  const [pois, setPois] = useState<Poi[]>([]);
+  const [filter, setFilter] = useState<PoiCategory[]>(DEFAULT_FILTER);
+  const [query, setQuery] = useState('');
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
+
+  useEffect(() => {
+    listRegions().then(setRegions);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      const all: Poi[] = [];
+      for (const r of regions) {
+        const d = await loadRegion(r.id);
+        if (d) all.push(...d.pois);
+      }
+      setPois(all);
+    })();
+  }, [regions]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return pois.filter((p) => {
+      if (q) return p.name.toLowerCase().includes(q) || t.map.cat[p.category].toLowerCase().includes(q);
+      return filter.includes(p.category);
+    });
+  }, [pois, filter, query, t]);
+
+  const nearest = useMemo(() => {
+    if (!fix) return visible.slice(0, 5);
+    return [...visible]
+      .map((p) => ({ p, d: distance(fix.at, p.at) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 5);
+  }, [visible, fix]);
+
+  const poiGeo = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: visible.map((p) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: p.at },
+        properties: { color: COLOR[p.category], name: p.name, power: p.needsPower ? 1 : 0 },
+      })),
+    }),
+    [visible],
+  );
+
+  const routeGeo = useMemo<GeoJSON.FeatureCollection | null>(
+    () =>
+      nav.active
+        ? {
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: nav.active.route.coords }, properties: {} }],
+          }
+        : null,
+    [nav.active],
+  );
+
+  useEffect(() => {
+    if (!nav.error) return;
+    Alert.alert(nav.error === 'outside' ? t.map.outsideRegion : t.map.noRoute);
+    nav.clearError();
+  }, [nav, t]);
+
+  const onRegion = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => setBounds(e.nativeEvent.bounds);
+
+  const download = async () => {
+    if (!bounds) return;
+    try {
+      const name = new Date().toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-GB');
+      await downloadRegion(name, bounds, setProgress);
+      setRegions(await listRegions());
+    } catch (e) {
+      Alert.alert(
+        e instanceof AreaTooLargeError ? (e.kind === 'tiles' ? t.map.tooLargeTiles : t.map.tooLargeRoads) : t.map.failed,
+        e instanceof AreaTooLargeError ? undefined : String(e),
+      );
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const remove = async (id: string) => {
+    await deleteRegion(id);
+    setRegions(await listRegions());
+  };
+
+  const plan = bounds ? planDownload(bounds) : null;
+  const navigating = !!nav.active;
+
   return (
-    <Screen title={t.map.title}>
-      <Card title={t.map.soon}>
-        <ThemedText type="small">{t.map.body}</ThemedText>
-      </Card>
-    </Screen>
+    <View style={styles.fill}>
+      <Map
+        style={styles.fill}
+        mapStyle={MAP_STYLE}
+        compass
+        onRegionDidChange={onRegion}
+        onLongPress={(e) => nav.start(e.nativeEvent.lngLat)}>
+        <Camera
+          initialViewState={{ center: [26.1025, 44.4268], zoom: 11 }}
+          trackUserLocation={navigating ? 'course' : undefined}
+          {...(navigating ? { zoom: 17, pitch: 45 } : {})}
+        />
+        <NativeUserLocation mode={navigating ? 'course' : 'default'} />
+        {routeGeo ? (
+          <GeoJSONSource id="route" data={routeGeo}>
+            <Layer id="route-casing" type="line" style={{ lineColor: '#ffffff', lineWidth: 10, lineCap: 'round', lineJoin: 'round' }} />
+            <Layer id="route-line" type="line" style={{ lineColor: '#0b6cff', lineWidth: 6, lineCap: 'round', lineJoin: 'round' }} />
+          </GeoJSONSource>
+        ) : null}
+        <GeoJSONSource id="pois" data={poiGeo}>
+          <Layer
+            id="poi-dots"
+            type="circle"
+            style={{
+              circleRadius: 7,
+              circleColor: ['get', 'color'],
+              circleStrokeWidth: ['case', ['==', ['get', 'power'], 1], 3, 1.5],
+              circleStrokeColor: ['case', ['==', ['get', 'power'], 1], '#ff0000', '#ffffff'],
+            }}
+          />
+          <Layer
+            id="poi-labels"
+            type="symbol"
+            minzoom={14}
+            style={{ textField: ['get', 'name'], textSize: 11, textOffset: [0, 1.3], textHaloColor: '#ffffff', textHaloWidth: 1.2 }}
+          />
+        </GeoJSONSource>
+      </Map>
+
+      <SafeAreaView edges={['top']} style={styles.top} pointerEvents="box-none">
+        {navigating && nav.progress ? (
+          <ThemedView type="backgroundElement" style={styles.banner}>
+            <ThemedText type="subtitle" style={styles.bannerDist}>
+              {formatDistance(nav.progress.distanceToNextM, lang)}
+            </ThemedText>
+            <ThemedText type="default">
+              {nav.rerouting ? t.map.rerouting : nav.progress.nextStep ? stepText(nav.progress.nextStep, lang) : ''}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t.map.remaining}: {formatDistance(nav.progress.remainingM, lang)}
+              {fix?.speedKmh != null ? `  ·  ${fix.speedKmh} km/h` : ''}
+            </ThemedText>
+          </ThemedView>
+        ) : (
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t.map.search}
+            placeholderTextColor={theme.textSecondary}
+            style={[styles.search, { backgroundColor: theme.background, color: theme.text }]}
+          />
+        )}
+      </SafeAreaView>
+
+      <ThemedView style={styles.panel}>
+        <ScrollView contentContainerStyle={styles.panelInner}>
+          {denied ? <ThemedText type="small">{t.map.permission}</ThemedText> : null}
+          {!fix && !denied ? <ThemedText type="small" themeColor="textSecondary">{t.map.locating}</ThemedText> : null}
+
+          {navigating ? (
+            <Btn label={t.map.stop} onPress={nav.stop} />
+          ) : (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                {ALL.map((c) => {
+                  const on = filter.includes(c);
+                  return (
+                    <Pressable
+                      key={c}
+                      onPress={() => setFilter((f) => (on ? f.filter((x) => x !== c) : [...f, c]))}
+                      style={[styles.chip, { borderColor: COLOR[c], backgroundColor: on ? COLOR[c] : 'transparent' }]}>
+                      <ThemedText type="small" style={on ? styles.chipOn : undefined}>
+                        {t.map.cat[c]}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {pois.length > 0 ? (
+                <>
+                  <ThemedText type="smallBold">{t.map.nearest}</ThemedText>
+                  {nearest.map((x) => {
+                    const p = 'p' in x ? x.p : x;
+                    const d = 'd' in x ? x.d : null;
+                    return (
+                      <View key={p.id} style={styles.poiRow}>
+                        <View style={styles.poiText}>
+                          <ThemedText type="small">
+                            {t.map.cat[p.category]}
+                            {p.name ? ` · ${p.name}` : ''}
+                          </ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {d !== null ? formatDistance(d, lang) : ''}
+                            {p.needsPower ? ` · ${t.map.needsPower}` : ''}
+                          </ThemedText>
+                        </View>
+                        <Btn label={t.map.navigate} onPress={() => nav.start(p.at)} disabled={!fix} />
+                      </View>
+                    );
+                  })}
+                  <ThemedText type="small" themeColor="textSecondary">{t.map.longPressHint}</ThemedText>
+                </>
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">{t.map.noRegion}</ThemedText>
+              )}
+
+              {progress ? (
+                <ThemedText type="smallBold">
+                  {t.map.phase[progress.phase]} {progress.phase === 'tiles' ? `${Math.round(progress.percent)}%` : '...'}
+                </ThemedText>
+              ) : (
+                <Btn label={t.map.download} onPress={download} disabled={!bounds} />
+              )}
+              {plan ? <Row label={t.map.area} value={`${Math.round(plan.areaKm2)} km²`} /> : null}
+
+              {regions.length > 0 ? <ThemedText type="smallBold">{t.map.regions}</ThemedText> : null}
+              {regions.map((r) => (
+                <Row
+                  key={r.id}
+                  label={`${r.name} · ${Math.round(planDownload(r.bbox).areaKm2)} km² · ${r.poiCount} POI`}
+                  value={<Btn label={t.map.delete} onPress={() => remove(r.id)} />}
+                />
+              ))}
+            </>
+          )}
+        </ScrollView>
+      </ThemedView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, padding: Spacing.two },
+  search: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
+  banner: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  bannerDist: { fontSize: 28, lineHeight: 34 },
+  panel: { maxHeight: '42%', borderTopLeftRadius: Spacing.four, borderTopRightRadius: Spacing.four },
+  panelInner: { padding: Spacing.three, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.three },
+  chips: { gap: Spacing.two },
+  chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
+  chipOn: { color: '#ffffff' },
+  poiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  poiText: { flex: 1 },
+});

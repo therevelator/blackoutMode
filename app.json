@@ -35,6 +35,13 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "BlackoutMode folose\u0219te GPS-ul ca s\u0103-\u021bi arate unde e\u0219ti pe harta offline \u0219i s\u0103 te ghideze pas cu pas, f\u0103r\u0103 internet."
+        }
       ]
     ],
     "experiments": {
