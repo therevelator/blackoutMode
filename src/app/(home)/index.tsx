@@ -26,7 +26,6 @@ const GROUPS: { id: 'urgent' | 'guide' | 'tools' | 'prep' | 'tabs'; items: Item[
     id: 'guide',
     items: [
       { id: 'book', icon: '📖', href: '/book', essential: true },
-      { id: 'assistant', icon: '🤖', href: '/assistant' },
     ],
   },
   {
@@ -76,6 +75,22 @@ export default function Menu() {
           💧 {potableL} L · 🥫 {food.length} · 🤖 {active ? active.name : '—'}
         </ThemedText>
       ) : null}
+      <Pressable
+        onPress={() => router.navigate('/assistant')}
+        style={({ pressed }) => [styles.ai, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={m.menu.items.assistant[0]}>
+        <ThemedText style={styles.aiIcon}>🤖</ThemedText>
+        <View style={styles.flex}>
+          <ThemedText type="smallBold" style={styles.aiText}>
+            {m.menu.items.assistant[0]}
+          </ThemedText>
+          <ThemedText type="small" style={styles.aiSub}>
+            {m.menu.items.assistant[1]}
+          </ThemedText>
+        </View>
+        <ThemedText style={styles.aiText}>›</ThemedText>
+      </Pressable>
       {GROUPS.map((g) => {
         const items = lowPower ? g.items.filter((i) => i.essential) : g.items;
         if (!items.length) return null;
@@ -123,4 +138,9 @@ const styles = StyleSheet.create({
   tile: { borderRadius: Spacing.three, padding: Spacing.three, gap: 4, minHeight: 110 },
   icon: { fontSize: 28, lineHeight: 34 },
   pressed: { opacity: 0.7 },
+  ai: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, backgroundColor: '#0b6cff', borderRadius: Spacing.three, padding: Spacing.three },
+  aiIcon: { fontSize: 30, lineHeight: 36 },
+  aiText: { color: '#ffffff', fontSize: 18 },
+  aiSub: { color: '#dbe7ff' },
+  flex: { flex: 1 },
 });
