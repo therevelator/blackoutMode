@@ -1,7 +1,7 @@
 import { initLlama, type LlamaContext, type RNLlamaOAICompatibleMessage } from 'llama.rn';
 
 import { FOOD_SCHEMA, foodPrompt, parseFoodJsonStrict } from '@/core/ai/food-vision';
-import { cleanAnswer, detectLang, findGuides, isLooping, systemPrompt, trimLoop, type Guide } from '@/core/ai/guides';
+import { cleanAnswer, detectLang, findGuides, isLooping, systemPrompt, trimLoop, userTurn, type Guide } from '@/core/ai/guides';
 import type { FoodItem } from '@/core/food';
 import type { ModelEntry } from '@/core/models';
 import type { Lang } from '@/i18n/strings';
@@ -59,27 +59,30 @@ export async function ask(
   const replyLang = detectLang(question, lang);
   const where = place ? await place(replyLang) : '';
   const messages: RNLlamaOAICompatibleMessage[] = [
-    { role: 'system', content: systemPrompt(replyLang, guides, m.name, where || undefined) },
-    // Only the last few turns; old answers that went wrong would otherwise be copied.
-    ...history.slice(-4).map((t) => ({ role: t.role, content: t.text })),
-    { role: 'user', content: question },
+    { role: 'system', content: systemPrompt(replyLang, [], m.name, where || undefined) },
+    // Only the last exchange: small models copy old answers, good or bad.
+    ...history.slice(-2).map((t) => ({ role: t.role, content: t.text })),
+    { role: 'user', content: userTurn(replyLang, guides, question) },
   ];
   let acc = '';
   let looped = false;
   const res = await c.completion(
     {
       messages,
-      n_predict: 350,
-      // Qwen's recommended non-thinking settings plus repetition penalties: small quantised
-      // models loop badly with low temperature and no penalties.
-      temperature: 0.7,
+      n_predict: 450,
+      // Factual advice wants a cooler temperature than chat; loops are kept away by the
+      // presence penalty Qwen recommends (1.5) and DRY instead of a heavy repeat penalty,
+      // which garbles small models' wording.
+      temperature: 0.4,
       top_p: 0.8,
       top_k: 20,
-      min_p: 0,
-      penalty_repeat: 1.1,
+      min_p: 0.05,
+      penalty_repeat: 1.0,
       penalty_last_n: 256,
-      penalty_present: 1.0,
+      penalty_present: 1.5,
       dry_multiplier: 0.8,
+      dry_base: 1.75,
+      dry_allowed_length: 3,
       enable_thinking: false,
     },
     (d) => {

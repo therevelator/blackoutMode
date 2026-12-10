@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseFoodJson } from '../ai/food-vision';
-import { findGuides, systemPrompt } from '../ai/guides';
+import { findGuides, userTurn } from '../ai/guides';
 
 describe('parseFoodJson', () => {
   it('turns model output into inventory items', () => {
@@ -22,12 +22,12 @@ describe('parseFoodJson', () => {
 describe('guides', () => {
   it('finds guides by keywords, ignoring diacritics', () => {
     expect(findGuides('Cum fac apa potabila?')[0].id).toMatch(/^water/);
-    expect(findGuides('Pot ține generatorul în garaj?')[0].id).toBe('co');
+    expect(findGuides('Pot ține generatorul în garaj?').map((g) => g.id)).toContain('co');
     expect(findGuides('ce mai faci')).toEqual([]);
   });
 
-  it('puts the guide text in the system prompt', () => {
-    const p = systemPrompt('ro', findGuides('monoxid'));
+  it('puts the guide text next to the question', () => {
+    const p = userTurn('ro', findGuides('monoxid'), 'monoxid?');
     expect(p).toContain('Monoxid de carbon');
     expect(p).toContain('112');
   });

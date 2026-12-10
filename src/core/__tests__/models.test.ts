@@ -16,6 +16,6 @@ describe('models', () => {
   });
 
   it('sizes the default model', () => {
-    expect(formatGb(totalBytes(MODEL_CATALOGUE[0]))).toBe('1.55 GB');
+    expect(formatGb(totalBytes(MODEL_CATALOGUE[0]))).toBe('2.95 GB');
   });
 });

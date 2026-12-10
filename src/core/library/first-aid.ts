@@ -1,7 +1,7 @@
 import { ch } from './types';
 
 export const FIRST_AID = [
-  ch('cpr', 'aid', '❤️', 'resuscitare, rcp, cpr, inima, inimă, nu respira, stop cardiac, heart, cardiac, unconscious, inconstient, inconștient, defibrilator, aed',
+  ch('cpr', 'aid', '❤️', 'resuscitare, rcp, cpr, nu mai respira, not breathing, stopped breathing, breathing, respiratie, respirație, inima, inimă, nu respira, stop cardiac, heart, cardiac, unconscious, inconstient, inconștient, defibrilator, aed',
     ['Resuscitare (RCP)', 'CPR'],
     `
 ! Sună la 112 (sau numărul local) și pune telefonul pe difuzor. Dispecerul te ghidează.
@@ -49,7 +49,7 @@ export const FIRST_AID = [
 ## When to stop
 - When the ambulance arrives, the person breathes normally, or you physically can't go on. Swap with someone every 2 minutes if you can.
 `),
-  ch('choking', 'aid', '😮', 'sufocare, inec, înec, înecat, choking, heimlich, nu poate respira, aliment, corp strain, corp străin',
+  ch('choking', 'aid', '😮', 'sufocare, inghitit, înghițit, a inghitit, swallowed, s-a inecat, s-a înecat cu, inec, înec, înecat, choking, heimlich, nu poate respira, aliment, corp strain, corp străin',
     ['Sufocare (corp străin)', 'Choking'],
     `
 ## Dacă poate tuși
@@ -117,7 +117,7 @@ export const FIRST_AID = [
 ## Small wounds
 - Rinse with plenty of clean water and cover. Infection signs: spreading redness, heat, pus, fever. Then see a doctor.
 `),
-  ch('burns', 'aid', '🔥', 'arsura, arsură, arsuri, burn, burns, oparire, opărire, foc, scald',
+  ch('burns', 'aid', '🔥', 'arsura, arsură, arsuri, ars, fierbinte, opărit, oparit, scalded, burn, burns, oparire, opărire, foc, scald',
     ['Arsuri', 'Burns'],
     `
 ## Imediat

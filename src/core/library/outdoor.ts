@@ -1,7 +1,7 @@
 import { ch } from './types';
 
 export const OUTDOOR = [
-  ch('priorities', 'outdoor', '3️⃣', 'reguli, rules, prioritati, priorități, priorities, regula de 3, rule of three, supravietuire, supraviețuire, survival, pierdut, lost',
+  ch('priorities', 'outdoor', '3️⃣', 'reguli, rules, prioritati, priorități, priorities, regula de 3, rule of three, supravietuire, supraviețuire, survival, pierdut, lost, ratacit, rătăcit, ratacesc, rătăcesc, ratacire, rătăcire, got lost',
     ['Regula lui 3 și ce faci întâi', 'Rule of 3 and what to do first'],
     `
 ## Regula lui 3 (aproximativ)

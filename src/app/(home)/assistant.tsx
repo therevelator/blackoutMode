@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Btn, Card, Page } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
@@ -15,7 +15,7 @@ import { placeContext } from '@/services/nearby';
 import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
 
-type Msg = ChatTurn & { sources?: string[] };
+type Msg = ChatTurn & { sources?: { id: string; title: string }[] };
 
 export default function AssistantScreen() {
   const { t, m: more, lang, lowPower } = useSettings();
@@ -38,7 +38,7 @@ export default function AssistantScreen() {
         ...m,
         { role: 'user', text: q },
         c
-          ? { role: 'assistant', text: excerptFor(c, lang, q, 2500), sources: [c.title[lang]] }
+          ? { role: 'assistant', text: excerptFor(c, lang, q, 2500), sources: [{ id: c.id, title: c.title[lang] }] }
           : { role: 'assistant', text: more.book.noHits },
       ]);
       return;
@@ -49,7 +49,7 @@ export default function AssistantScreen() {
     setPartial(t.assistant.loading);
     try {
       const res = await ask(active, lang, history, q, setPartial, (l) => placeContext(l, STRINGS[l]));
-      setMsgs((m) => [...m, { role: 'assistant', text: res.text, sources: res.guides.map((g) => g.title[lang]) }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: res.text, sources: res.guides.map((g) => ({ id: g.id, title: g.title[lang] })) }]);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', text: String(e) }]);
     } finally {
@@ -75,11 +75,19 @@ export default function AssistantScreen() {
             {msgs.map((m, i) => (
               <ThemedView key={i} type={m.role === 'user' ? 'backgroundSelected' : 'background'} style={styles.bubble}>
                 <ThemedText type="small">{m.text}</ThemedText>
-                {m.sources?.length ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t.assistant.source}: {m.sources.join(', ')}
-                  </ThemedText>
-                ) : null}
+                {m.sources?.map((src) =>
+                  BOOK.some((b) => b.id === src.id) ? (
+                    <Pressable key={src.id} onPress={() => router.push({ pathname: '/book/[id]', params: { id: src.id } })}>
+                      <ThemedText type="smallBold" style={styles.link}>
+                        📖 {src.title} ›
+                      </ThemedText>
+                    </Pressable>
+                  ) : (
+                    <ThemedText key={src.id} type="small" themeColor="textSecondary">
+                      {t.assistant.source}: {src.title}
+                    </ThemedText>
+                  ),
+                )}
               </ThemedView>
             ))}
             {busy ? (
@@ -109,6 +117,7 @@ export default function AssistantScreen() {
 }
 
 const styles = StyleSheet.create({
+  link: { color: '#0b6cff' },
   bubble: { borderRadius: Spacing.three, padding: Spacing.two, gap: 2 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   input: { flex: 1, borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, maxHeight: 120 },

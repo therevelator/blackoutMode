@@ -24,8 +24,22 @@ export type ModelEntry = {
 
 export const MODEL_CATALOGUE: ModelEntry[] = [
   {
+    // Twice the parameters of the 2B: much better answers, still runs on phones with 8 GB RAM.
+    id: 'qwen3-vl-4b-q4',
+    name: 'Qwen3-VL 4B (recomandat, răspunsuri mai bune)',
+    repo: 'Qwen/Qwen3-VL-4B-Instruct-GGUF',
+    revision: 'main',
+    files: [
+      { path: 'Qwen3VL-4B-Instruct-Q4_K_M.gguf', approxBytes: 2_500_000_000, role: 'weights' },
+      { path: 'mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf', approxBytes: 454_000_000, role: 'vision-projector' },
+    ],
+    minRamGb: 8,
+    license: 'Apache-2.0',
+    vision: true,
+  },
+  {
     id: 'qwen3-vl-2b-q4',
-    name: 'Qwen3-VL 2B (standard)',
+    name: 'Qwen3-VL 2B (rapid, telefoane cu 6 GB)',
     repo: 'Qwen/Qwen3-VL-2B-Instruct-GGUF',
     revision: 'main',
     files: [

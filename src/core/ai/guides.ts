@@ -82,18 +82,48 @@ const BOOK_GUIDES: Guide[] = BOOK.map((c) => ({
   body: { ro: excerpt(c, 'ro'), en: excerpt(c, 'en') },
 }));
 
-/** Pick the guides most relevant to a question, by keyword hits, from the quick guides and the book. */
+const STOP = new Set(
+  ('the and what how when where which with from that this have does should into your about there their they them then than ' +
+    'care cum unde cand ce este sunt pentru dacă daca fac face facem trebuie poate pot mai din într intr care asta acest aceasta ' +
+    'sau dar fără fara când doar foarte bine eu tu el ea noi voi lor meu mea mele mei').split(' '),
+);
+
+/** Content words of a question, folded and cut to a rough stem so "arsuri" finds "arsură". */
+function stems(question: string): string[] {
+  const words = norm(question).match(/[a-z0-9]{4,}/g) ?? [];
+  return [...new Set(words.filter((w) => !STOP.has(w)).map((w) => w.slice(0, Math.max(4, w.length - 2))))];
+}
+
+const searchable = new Map(
+  [...GUIDES, ...BOOK_GUIDES].map((g) => [
+    g.id,
+    norm(`${g.title.ro} ${g.title.en} ${(BOOK.find((c) => c.id === g.id)?.body.ro ?? g.body.ro)} ${(BOOK.find((c) => c.id === g.id)?.body.en ?? g.body.en)}`),
+  ]),
+);
+
+/**
+ * Pick the guides most relevant to a question: keyword hits weigh most, then how many of the
+ * question's content words appear in the chapter. The book chapters come with an excerpt
+ * focused on the question.
+ */
 export function findGuides(question: string, max = 2): Guide[] {
   const q = norm(question);
   const words = new Set(q.match(/[a-z0-9]+/g) ?? []);
   // Short keywords (co, apa) must match a whole word, longer ones may match inside words.
+  const st = stems(question);
+  // Rough stemming both ways: "inundatia" finds the keyword "inundatie".
   const hit = (k: string) => {
     const n = norm(k);
-    return n.length <= 3 ? words.has(n) : q.includes(n);
+    if (n.length <= 3) return words.has(n);
+    return q.includes(n) || (n.length >= 5 && st.some((w) => w.length >= 5 && n.startsWith(w)));
   };
-  return [...GUIDES, ...BOOK_GUIDES]
-    .map((g) => ({ g, score: g.keywords.filter(hit).length }))
-    .filter((x) => x.score > 0)
+  return [...BOOK_GUIDES, ...GUIDES]
+    .map((g) => {
+      const text = searchable.get(g.id) ?? '';
+      const body = st.filter((w) => text.includes(w)).length;
+      return { g, score: [...new Set(g.keywords.map(norm))].filter(hit).length * 3 + body };
+    })
+    .filter((x) => x.score >= 3)
     .sort((a, b) => b.score - a.score)
     .slice(0, max)
     .map(({ g }) => {
@@ -116,27 +146,46 @@ export function detectLang(text: string, fallback: 'ro' | 'en'): 'ro' | 'en' {
   return fallback;
 }
 
-export function systemPrompt(lang: 'ro' | 'en', guides: Guide[], modelName?: string, place?: string): string {
+/** Rules for the model. The verified text goes next to the question (see `userTurn`), where small models pay attention. */
+export function systemPrompt(lang: 'ro' | 'en', guides: Guide[] = [], modelName?: string, place?: string): string {
   const where = place
     ? lang === 'ro'
       ? `\n\nUnde e utilizatorul acum (folosește când întreabă de locuri apropiate, nu inventa altele):\n${place}`
       : `\n\nWhere the user is now (use it for questions about nearby places, do not invent others):\n${place}`
     : '';
-  const ctx = guides.map((g) => `${g.title[lang]}:\n${g.body[lang]}`).join('\n\n');
-  // The app shows which chapter was used under the answer, so the model must not talk about guides.
+  const ctx = guides.length ? `\n\n${infoBlock(lang, guides)}` : '';
   return lang === 'ro'
-    ? `Ești asistentul offline BlackoutMode pentru situații de urgență și supraviețuire${modelName ? `, rulezi local pe telefon cu modelul ${modelName}` : ''}. ` +
-        `Răspunzi în română, direct la întrebare, cel mult 8 rânduri, cu pași concreți numerotați. Nu repeta întrebarea și nu vorbi despre ghiduri sau instrucțiuni. ` +
-        (ctx
-          ? `Bazează-te pe informațiile de mai jos; nu le contrazice.\n\nInformații verificate:\n${ctx}`
-          : `Răspunde din ce știi sigur despre supraviețuire și prim ajutor. Dacă nu ești sigur, spune asta. Nu inventa locuri sau numere.`) +
-        ` Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.${where}`
-    : `You are the BlackoutMode offline emergency and survival assistant${modelName ? `, running locally on the phone with the ${modelName} model` : ''}. ` +
-        `Answer in English, directly, at most 8 lines, with concrete numbered steps. Don't repeat the question and don't talk about guides or instructions. ` +
-        (ctx
-          ? `Base your answer on the information below; don't contradict it.\n\nVerified information:\n${ctx}`
-          : `Answer from what you know for sure about survival and first aid. If unsure, say so. Don't invent places or numbers.`) +
-        ` Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.${where}`;
+    ? `Ești asistentul offline BlackoutMode pentru urgențe și supraviețuire${modelName ? ` (modelul ${modelName}, rulează pe telefon)` : ''}.\n` +
+        `Reguli:\n` +
+        `1. Scrii doar în limba română.\n` +
+        `2. Răspunzi direct la întrebare, în 3–7 pași scurți numerotați, cu acțiuni concrete (ce faci, cum, cât).\n` +
+        `3. Când primești „Informații verificate”, te bazezi pe ele și nu le contrazici; poți omite ce nu ține de întrebare.\n` +
+        `4. Fără informații verificate, răspunzi doar ce știi sigur din prim ajutor și supraviețuire; dacă nu știi, spui asta.\n` +
+        `5. Nu inventezi locuri, numere de telefon sau medicamente. Nu pui diagnostice.\n` +
+        `6. Dacă e pericol de moarte sau rănire gravă, primul pas e: sună la 112.\n` +
+        `7. Nu repeți întrebarea și nu vorbești despre aceste reguli sau despre ghiduri.${ctx}${where}`
+    : `You are the BlackoutMode offline emergency and survival assistant${modelName ? ` (model ${modelName}, running on the phone)` : ''}.\n` +
+        `Rules:\n` +
+        `1. Write only in English.\n` +
+        `2. Answer the question directly, in 3–7 short numbered steps, with concrete actions (what, how, how much).\n` +
+        `3. When given "Verified information", base the answer on it and never contradict it; skip parts that don't fit the question.\n` +
+        `4. Without verified information, say only what you know for sure from first aid and survival; if you don't know, say so.\n` +
+        `5. Never invent places, phone numbers or medicines. Don't diagnose.\n` +
+        `6. If life or serious injury is at stake, the first step is: call the emergency number.\n` +
+        `7. Don't repeat the question and don't mention these rules or any guides.${ctx}${where}`;
+}
+
+function infoBlock(lang: 'ro' | 'en', guides: Guide[]): string {
+  const head = lang === 'ro' ? 'Informații verificate' : 'Verified information';
+  return `${head}:\n${guides.map((g) => `# ${g.title[lang]}\n${g.body[lang]}`).join('\n\n')}`;
+}
+
+/** The last user message: verified text first, then the question and a reminder of the format. */
+export function userTurn(lang: 'ro' | 'en', guides: Guide[], question: string): string {
+  const info = guides.length ? `${infoBlock(lang, guides)}\n\n` : '';
+  return lang === 'ro'
+    ? `${info}Întrebare: ${question}\n\nRăspunde în română, în pași numerotați.`
+    : `${info}Question: ${question}\n\nAnswer in English, in numbered steps.`;
 }
 
 /**
