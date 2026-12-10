@@ -4,6 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { bboxAreaKm2, fitMaxZoom, type BBox, type LngLat } from '@/core/nav/geo';
 import { buildGraph, DRIVABLE, type OsmElement, type RoadGraph } from '@/core/nav/graph';
 import { overpassPoiQuery, overpassRoadQuery, parsePois, type Poi } from '@/core/nav/pois';
+import { mergePois, parseTilePois, POI_ZOOM, tilesFor } from '@/core/nav/tile-pois';
 
 /** OpenFreeMap: free OSM vector tiles, offline caching allowed up to 3000 tiles / 50 MB per download. */
 export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -163,6 +164,36 @@ async function overpass(query: string): Promise<OsmElement[]> {
   throw new OverpassError(attempts);
 }
 
+const TILEJSON = 'https://tiles.openfreemap.org/planet';
+const MAX_POI_TILES = 800;
+
+/** POIs from the OpenFreeMap vector tiles: a second, independent source next to Overpass. */
+async function tilePois(bbox: BBox): Promise<Poi[]> {
+  const tj = (await (await fetch(TILEJSON)).json()) as { tiles?: string[] };
+  const template = tj.tiles?.[0];
+  if (!template) throw new Error('tiles: no TileJSON');
+  const tiles = tilesFor(bbox, POI_ZOOM).slice(0, MAX_POI_TILES);
+  const out: Poi[][] = [];
+  let failed = 0;
+  for (let i = 0; i < tiles.length; i += 8) {
+    await Promise.all(
+      tiles.slice(i, i + 8).map(async ([x, y]) => {
+        try {
+          const url = template.replace('{z}', String(POI_ZOOM)).replace('{x}', String(x)).replace('{y}', String(y));
+          const res = await fetch(url);
+          if (res.status === 204 || res.status === 404) return; // empty tile (sea, nothing there)
+          if (!res.ok) throw new Error(String(res.status));
+          out.push(parseTilePois(await res.arrayBuffer(), x, y, POI_ZOOM, bbox));
+        } catch {
+          failed++;
+        }
+      }),
+    );
+  }
+  if (failed === tiles.length && tiles.length > 0) throw new Error('tiles: all requests failed');
+  return out.flat();
+}
+
 async function fetchParts(bbox: BBox, parts: Part[], onProgress: (p: DownloadProgress) => void, prev?: RegionData) {
   let pois = prev?.pois ?? [];
   let graph: RoadGraph = prev?.graph ?? { coords: [], edges: { from: [], to: [], length: [], speed: [], name: [] }, names: [''] };
@@ -170,11 +201,13 @@ async function fetchParts(bbox: BBox, parts: Part[], onProgress: (p: DownloadPro
   const errors: string[] = [];
   if (parts.includes('pois')) {
     onProgress({ phase: 'pois', percent: 0 });
-    try {
-      pois = parsePois(await overpass(overpassPoiQuery(bbox)));
-    } catch (e) {
+    // Both sources at once; either one is enough, together they fill each other's gaps.
+    const [osm, tiles] = await Promise.allSettled([overpass(overpassPoiQuery(bbox)).then(parsePois), tilePois(bbox)]);
+    const lists = [osm, tiles].flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    if (lists.length) pois = mergePois(lists);
+    else {
       missing.push('pois');
-      errors.push(e instanceof Error ? e.message : String(e));
+      for (const r of [osm, tiles]) if (r.status === 'rejected') errors.push(r.reason instanceof Error ? r.reason.message : String(r.reason));
     }
   }
   if (parts.includes('roads')) {
