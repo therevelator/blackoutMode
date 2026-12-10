@@ -80,6 +80,9 @@ export default function HomeScreen() {
               />
               <Btn label={t.assistant.send} onPress={send} disabled={busy || !input.trim()} />
             </View>
+            {msgs.length > 0 ? (
+              <Btn label={t.assistant.clear} onPress={() => setMsgs([])} disabled={busy} />
+            ) : null}
             <ThemedText type="small" themeColor="textSecondary">{t.assistant.disclaimer}</ThemedText>
           </>
         )}
