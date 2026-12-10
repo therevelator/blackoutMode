@@ -1,6 +1,6 @@
 import { initLlama, type LlamaContext, type RNLlamaOAICompatibleMessage } from 'llama.rn';
 
-import { FOOD_SCHEMA, foodPrompt, parseFoodJson } from '@/core/ai/food-vision';
+import { FOOD_SCHEMA, foodPrompt, parseFoodJsonStrict } from '@/core/ai/food-vision';
 import { detectLang, findGuides, isLooping, systemPrompt, trimLoop, type Guide } from '@/core/ai/guides';
 import type { FoodItem } from '@/core/food';
 import type { ModelEntry } from '@/core/models';
@@ -95,25 +95,39 @@ export async function ask(
   return { text, guides };
 }
 
-/** Photo of food → inventory items (the user reviews them before saving). */
+export class PhotoNotUnderstoodError extends Error {}
+
+const VISION_TIMEOUT_MS = 150_000;
+
+/** Photo of food → inventory items (the user reviews them before saving). The photo must already be small. */
 export async function readFoodPhoto(m: ModelEntry, lang: Lang, imageUri: string): Promise<FoodItem[]> {
   const c = await getContext(m);
-  const res = await c.completion({
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: foodPrompt(lang) },
-          { type: 'image_url', image_url: { url: imageUri } },
-        ],
-      },
-    ],
-    n_predict: 700,
-    temperature: 0.1,
-    enable_thinking: false,
-    response_format: { type: 'json_schema', json_schema: { strict: true, schema: FOOD_SCHEMA } },
-  });
-  // Drop the image from the KV cache so the next chat question does not see it.
+  // A clean cache: the chat history must not eat the context the image needs.
   await c.clearCache(false).catch(() => {});
-  return parseFoodJson(res.text, `ph${Date.now()}`);
+  const timer = setTimeout(() => c.stopCompletion().catch(() => {}), VISION_TIMEOUT_MS);
+  try {
+    const res = await c.completion({
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image_url', image_url: { url: imageUri } },
+            { type: 'text', text: foodPrompt(lang) },
+          ],
+        },
+      ],
+      n_predict: 900,
+      temperature: 0.1,
+      penalty_repeat: 1.05,
+      enable_thinking: false,
+      response_format: { type: 'json_schema', json_schema: { strict: true, schema: FOOD_SCHEMA } },
+    });
+    const items = parseFoodJsonStrict(res.text, `ph${Date.now()}`);
+    if (!items) throw new PhotoNotUnderstoodError(res.text.slice(0, 200));
+    return items;
+  } finally {
+    clearTimeout(timer);
+    // Drop the image from the KV cache so the next chat question does not see it.
+    await c.clearCache(false).catch(() => {});
+  }
 }

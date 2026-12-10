@@ -1,3 +1,4 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -8,7 +9,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { planFood, type FoodItem, type Storage } from '@/core/food';
 import { useTheme } from '@/hooks/use-theme';
-import { readFoodPhoto } from '@/services/llm';
+import { splitWater, visionResize } from '@/core/ai/food-vision';
+import { PhotoNotUnderstoodError, readFoodPhoto } from '@/services/llm';
 import { useHousehold } from '@/state/household';
 import { useInventory } from '@/state/inventory';
 import { useModel } from '@/state/model';
@@ -20,7 +22,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function FoodCard() {
   const { t, lang } = useSettings();
   const { people } = useHousehold();
-  const { food, addFood, updateFood, removeFood } = useInventory();
+  const { food, addFood, updateFood, removeFood, potableL, nonPotableL, setWater } = useInventory();
   const { active } = useModel();
   const [draft, setDraft] = useState<FoodItem[] | null>(null);
   const [reading, setReading] = useState(false);
@@ -53,11 +55,21 @@ export function FoodCard() {
       const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (res.canceled || !res.assets[0]) return;
       setReading(true);
-      const items = await readFoodPhoto(active, lang, res.assets[0].uri);
+      const asset = res.assets[0];
+      // Shrink first: a full-size photo is thousands of image tokens, overflows the
+      // context and keeps the phone busy for minutes.
+      let uri = asset.uri;
+      const size = visionResize(asset.width, asset.height);
+      if (size) {
+        const img = await ImageManipulator.manipulate(asset.uri).resize(size).renderAsync();
+        uri = (await img.saveAsync({ compress: 0.85, format: SaveFormat.JPEG })).uri;
+      }
+      const items = await readFoodPhoto(active, lang, uri);
       if (items.length === 0) Alert.alert(t.food.nothingFound);
       else setDraft(items);
     } catch (e) {
-      Alert.alert(t.food.failed, e instanceof Error ? e.message : String(e));
+      if (e instanceof PhotoNotUnderstoodError) Alert.alert(t.food.failed, t.food.notUnderstood);
+      else Alert.alert(t.food.failed, e instanceof Error ? e.message : String(e));
     } finally {
       setReading(false);
     }
@@ -83,7 +95,12 @@ export function FoodCard() {
             <Btn
               label={t.food.save}
               onPress={() => {
-                addFood(draft.filter((x) => x.name && x.grams > 0));
+                const { food: items, waterL } = splitWater(draft.filter((x) => x.name && x.grams > 0));
+                addFood(items);
+                if (waterL > 0) {
+                  setWater(potableL + waterL, nonPotableL);
+                  Alert.alert(t.food.waterAdded.replace('{l}', String(waterL)));
+                }
                 setDraft(null);
               }}
             />

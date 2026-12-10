@@ -25,12 +25,14 @@ export const FOOD_SCHEMA = {
 
 export function foodPrompt(lang: 'ro' | 'en'): string {
   return lang === 'ro'
-    ? 'Ești un asistent pentru provizii în caz de urgență. Listează fiecare aliment din poză. ' +
-        'Pentru fiecare: nume scurt în română, câte bucăți vezi, gramajul unei bucăți (citește eticheta dacă se vede, altfel estimează o mărime standard), ' +
+    ? 'Ești un asistent pentru provizii în caz de urgență. Listează fiecare aliment și băutură din poză (inclusiv ulei, suc, vin, apă în sticle sau bidoane). ' +
+        'Grupează produsele identice pe un singur rând. ' +
+        'Pentru fiecare: nume scurt în română, câte bucăți vezi, gramajul unei bucăți (citește eticheta dacă se vede, altfel estimează o mărime standard; la lichide 1 ml = 1 g, un bidon de 5 L = 5000), ' +
         'calorii la 100 g, unde se păstrează (fridge, freezer sau pantry) și data de expirare în format YYYY-MM-DD doar dacă se citește clar pe ambalaj. ' +
         'Nu inventa produse care nu se văd. Răspunde doar cu JSON.'
-    : 'You help with emergency food supplies. List every food item in the photo. ' +
-        'For each: short name, how many units you see, grams per unit (read the label if visible, otherwise estimate a standard size), ' +
+    : 'You help with emergency food supplies. List every food and drink in the photo (including oil, juice, wine, bottled or canned water). ' +
+        'Group identical products on one line. ' +
+        'For each: short name, how many units you see, grams per unit (read the label if visible, otherwise estimate a standard size; for liquids 1 ml = 1 g, a 5 L jug = 5000), ' +
         'calories per 100 g, where it is stored (fridge, freezer or pantry) and the expiry date as YYYY-MM-DD only if clearly printed. ' +
         'Do not invent items you cannot see. Reply with JSON only.';
 }
@@ -43,16 +45,21 @@ const STORAGES: Storage[] = ['fridge', 'freezer', 'pantry'];
  * user always reviews the list before it is saved.
  */
 export function parseFoodJson(text: string, idPrefix: string): FoodItem[] {
+  return parseFoodJsonStrict(text, idPrefix) ?? [];
+}
+
+/** Like parseFoodJson, but null when the answer is not JSON at all (so the UI can say so). */
+export function parseFoodJsonStrict(text: string, idPrefix: string): FoodItem[] | null {
   let data: unknown;
   try {
     const start = text.indexOf('{');
     const end = text.lastIndexOf('}');
     data = JSON.parse(text.slice(start, end + 1));
   } catch {
-    return [];
+    return null;
   }
   const items = (data as { items?: unknown[] })?.items;
-  if (!Array.isArray(items)) return [];
+  if (!Array.isArray(items)) return null;
   const out: FoodItem[] = [];
   items.forEach((raw, i) => {
     const r = raw as Record<string, unknown>;
@@ -76,4 +83,23 @@ function num(v: unknown, fallback: number): number {
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
+}
+
+/** Plain water has no calories: it belongs in the water stock, not the food list. */
+export function isWater(item: FoodItem): boolean {
+  return item.kcalPer100g < 5 && /^(ap[aă]|water)(\s|$)/i.test(item.name.trim());
+}
+
+export function splitWater(items: FoodItem[]): { food: FoodItem[]; waterL: number } {
+  const food = items.filter((i) => !isWater(i));
+  const waterL = items.filter(isWater).reduce((s, i) => s + i.grams / 1000, 0);
+  return { food, waterL: Math.round(waterL * 10) / 10 };
+}
+
+/** Longest side for the vision model. Bigger photos blow the context and take minutes. */
+export const VISION_MAX_SIDE = 768;
+
+export function visionResize(width: number, height: number): { width: number } | { height: number } | null {
+  if (Math.max(width, height) <= VISION_MAX_SIDE) return null;
+  return width >= height ? { width: VISION_MAX_SIDE } : { height: VISION_MAX_SIDE };
 }

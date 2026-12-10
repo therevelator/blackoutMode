@@ -67,3 +67,19 @@ describe('location context', () => {
     expect(systemPrompt('ro', [], 'Qwen', ctx)).toContain('Unde e utilizatorul acum');
   });
 });
+
+describe('food photo helpers', () => {
+  it('moves bottled water to the water stock and resizes big photos', async () => {
+    const { splitWater, visionResize, parseFoodJsonStrict } = await import('../ai/food-vision');
+    const r = splitWater([
+      { id: 'a', name: 'Apă plată', grams: 10_000, kcalPer100g: 0, storage: 'pantry' },
+      { id: 'b', name: 'Ulei de floarea-soarelui', grams: 25_000, kcalPer100g: 884, storage: 'pantry' },
+    ]);
+    expect(r.waterL).toBe(10);
+    expect(r.food.map((f) => f.id)).toEqual(['b']);
+    expect(visionResize(2048, 1540)).toEqual({ width: 768 });
+    expect(visionResize(1000, 3000)).toEqual({ height: 768 });
+    expect(visionResize(640, 480)).toBeNull();
+    expect(parseFoodJsonStrict('sorry, I see a car', 'x')).toBeNull();
+  });
+});
