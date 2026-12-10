@@ -1,8 +1,9 @@
 import { getLocales } from 'expo-localization';
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { defaultCurrencyFor } from '@/core/money';
 import { STRINGS, type Lang, type Strings } from '@/i18n/strings';
+import { readJson, writeJson } from '@/services/store';
 
 type Settings = {
   lang: Lang;
@@ -23,11 +24,28 @@ function detect() {
   return { lang, country, currency: locale?.currencyCode ?? defaultCurrencyFor(country) };
 }
 
-// TODO: persist settings on device (expo-sqlite) once storage lands.
+type Saved = { lang?: Lang; voice?: boolean };
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(detect);
-  const [lang, setLang] = useState<Lang>(initial.lang);
-  const [voice, setVoice] = useState(true);
+  const [lang, setLangState] = useState<Lang>(initial.lang);
+  const [voice, setVoiceState] = useState(true);
+
+  useEffect(() => {
+    readJson<Saved>('settings', {}).then((s) => {
+      if (s.lang) setLangState(s.lang);
+      if (s.voice !== undefined) setVoiceState(s.voice);
+    });
+  }, []);
+
+  const setLang = (l: Lang) => {
+    setLangState(l);
+    writeJson('settings', { lang: l, voice });
+  };
+  const setVoice = (v: boolean) => {
+    setVoiceState(v);
+    writeJson('settings', { lang, voice: v });
+  };
 
   const value = useMemo<Settings>(
     () => ({
@@ -39,6 +57,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       baseCurrency: initial.currency,
       t: STRINGS[lang],
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [lang, voice, initial],
   );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

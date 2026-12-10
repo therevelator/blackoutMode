@@ -42,6 +42,22 @@
         {
           "locationWhenInUsePermission": "BlackoutMode folose\u0219te GPS-ul ca s\u0103-\u021bi arate unde e\u0219ti pe harta offline \u0219i s\u0103 te ghideze pas cu pas, f\u0103r\u0103 internet."
         }
+      ],
+      [
+        "llama.rn",
+        {
+          "enableEntitlements": true,
+          "entitlementsProfile": "production",
+          "forceCxx20": true,
+          "enableOpenCL": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BlackoutMode cite\u0219te poze cu m\u00e2ncarea ca s\u0103 fac\u0103 inventarul \u0219i planul de ra\u021bie. Pozele r\u0103m\u00e2n pe telefon.",
+          "cameraPermission": "BlackoutMode fotografiaz\u0103 m\u00e2ncarea ca s\u0103 fac\u0103 inventarul \u0219i planul de ra\u021bie. Pozele r\u0103m\u00e2n pe telefon."
+        }
       ]
     ],
     "experiments": {

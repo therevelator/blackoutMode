@@ -1,18 +1,20 @@
 import { useState } from 'react';
 
-import { Card, NumberField, Row, Screen } from '@/components/form';
+import { Card, NumberField, Row } from '@/components/form';
 import { PeopleCard } from '@/components/people-card';
 import { MissingRateError, walletTotal, type Wallet } from '@/core/money';
 import { PREP_CATALOGUE, planShopping, targetDaysFor } from '@/core/prep';
 import { useHousehold } from '@/state/household';
+import { useInventory } from '@/state/inventory';
 import { useSettings } from '@/state/settings';
 
 /** Currencies offered next to the local one. Users often hold euro and dollars too. */
 const EXTRA_CURRENCIES = ['EUR', 'USD'];
 
-export default function PrepScreen() {
+export function PrepView() {
   const { t, country, baseCurrency } = useSettings();
   const { people } = useHousehold();
+  const { potableL } = useInventory();
   const currencies = [baseCurrency, ...EXTRA_CURRENCIES.filter((c) => c !== baseCurrency)];
 
   const [targetDays, setTargetDays] = useState(targetDaysFor(country));
@@ -29,11 +31,12 @@ export default function PrepScreen() {
     else throw e;
   }
 
-  const plan = planShopping({ people: people.length, targetDays, budget, have: {}, prices });
+  // Water already at home counts as 2 L bottles.
+  const plan = planShopping({ people: people.length, targetDays, budget, have: { 'water-2l': Math.floor(potableL / 2) }, prices });
   const name = (id: string) => t.prep.items[id as keyof typeof t.prep.items] ?? id;
 
   return (
-    <Screen title={t.prep.title}>
+    <>
       <PeopleCard />
       <Card>
         <NumberField label={t.prep.target} value={targetDays} onChange={setTargetDays} suffix={t.rations.days} />
@@ -88,6 +91,6 @@ export default function PrepScreen() {
           ))}
         </Card>
       ) : null}
-    </Screen>
+    </>
   );
 }

@@ -36,6 +36,19 @@ export const MODEL_CATALOGUE: ModelEntry[] = [
     license: 'Apache-2.0',
     vision: true,
   },
+  {
+    id: 'gemma-4-e2b-q4',
+    name: 'Gemma 4 E2B (avansat)',
+    repo: 'ggml-org/gemma-4-E2B-it-GGUF',
+    revision: 'main',
+    files: [
+      { path: 'gemma-4-E2B-it-Q4_0.gguf', approxBytes: 2_840_000_000, role: 'weights' },
+      { path: 'mmproj-gemma-4-E2B-it-Q8_0.gguf', approxBytes: 557_000_000, role: 'vision-projector' },
+    ],
+    minRamGb: 8,
+    license: 'Apache-2.0',
+    vision: true,
+  },
 ];
 
 export function huggingFaceUrl(repo: string, revision: string, path: string): string {

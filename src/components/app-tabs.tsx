@@ -22,13 +22,9 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>{t.tabs.map}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="map" md="map" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="rations">
-        <NativeTabs.Trigger.Label>{t.tabs.rations}</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="drop" md="water_drop" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="prep">
-        <NativeTabs.Trigger.Label>{t.tabs.prep}</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
+      <NativeTabs.Trigger name="supplies">
+        <NativeTabs.Trigger.Label>{t.tabs.supplies}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="shippingbox" md="inventory_2" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="messages">
         <NativeTabs.Trigger.Label>{t.tabs.messages}</NativeTabs.Trigger.Label>

@@ -1,18 +1,98 @@
-import { Card, Row, Screen } from '@/components/form';
+import { useState } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
+
+import { Btn, Card, Row, Screen } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
 import { targetDaysFor } from '@/core/prep';
+import { useTheme } from '@/hooks/use-theme';
+import { ask, type ChatTurn } from '@/services/llm';
+import { useInventory } from '@/state/inventory';
+import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
 
+type Msg = ChatTurn & { sources?: string[] };
+
 export default function HomeScreen() {
-  const { t, country } = useSettings();
+  const { t, lang, country } = useSettings();
+  const theme = useTheme();
+  const { active } = useModel();
+  const { food, potableL } = useInventory();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [partial, setPartial] = useState('');
+
+  const send = async () => {
+    const q = input.trim();
+    if (!q || !active || busy) return;
+    setInput('');
+    const history = msgs.map(({ role, text }) => ({ role, text }));
+    setMsgs((m) => [...m, { role: 'user', text: q }]);
+    setBusy(true);
+    setPartial(t.assistant.loading);
+    try {
+      const res = await ask(active, lang, history, q, setPartial);
+      setMsgs((m) => [...m, { role: 'assistant', text: res.text, sources: res.guides.map((g) => g.title[lang]) }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { role: 'assistant', text: String(e) }]);
+    } finally {
+      setBusy(false);
+      setPartial('');
+    }
+  };
+
   return (
     <Screen title={t.home.title}>
-      <ThemedText themeColor="textSecondary">{t.home.subtitle}</ThemedText>
       <Card title={t.home.ready}>
-        <Row label={t.home.maps} value={t.home.none} />
-        <Row label={t.home.model} value={t.home.none} />
+        <Row label={t.home.model} value={active ? active.name : t.home.none} />
+        <Row label={t.rations.water} value={`${potableL} L`} />
+        <Row label={t.food.title} value={String(food.length)} />
         <Row label={t.prep.target} value={`${targetDaysFor(country)} ${t.rations.days}`} />
+      </Card>
+
+      <Card title={t.assistant.title}>
+        {!active ? (
+          <ThemedText type="small" themeColor="textSecondary">{t.assistant.noModel}</ThemedText>
+        ) : (
+          <>
+            {msgs.map((m, i) => (
+              <ThemedView key={i} type={m.role === 'user' ? 'backgroundSelected' : 'background'} style={styles.bubble}>
+                <ThemedText type="small">{m.text}</ThemedText>
+                {m.sources?.length ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t.assistant.source}: {m.sources.join(', ')}
+                  </ThemedText>
+                ) : null}
+              </ThemedView>
+            ))}
+            {busy ? (
+              <ThemedView type="background" style={styles.bubble}>
+                <ThemedText type="small">{partial}</ThemedText>
+              </ThemedView>
+            ) : null}
+            <View style={styles.inputRow}>
+              <TextInput
+                value={input}
+                onChangeText={setInput}
+                placeholder={t.assistant.placeholder}
+                placeholderTextColor={theme.textSecondary}
+                multiline
+                style={[styles.input, { color: theme.text, borderColor: theme.backgroundSelected }]}
+              />
+              <Btn label={t.assistant.send} onPress={send} disabled={busy || !input.trim()} />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">{t.assistant.disclaimer}</ThemedText>
+          </>
+        )}
       </Card>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  bubble: { borderRadius: Spacing.three, padding: Spacing.two, gap: 2 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  input: { flex: 1, borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, maxHeight: 120 },
+});

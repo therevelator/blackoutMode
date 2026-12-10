@@ -1,11 +1,25 @@
+import { Alert, View } from 'react-native';
+
 import { Btn, Card, Row, Screen, Toggle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { formatGb, MODEL_CATALOGUE, totalBytes } from '@/core/models';
+import { formatGb, totalBytes } from '@/core/models';
+import { NotEnoughSpaceError } from '@/services/model-download';
+import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
-import { View } from 'react-native';
 
 export default function SettingsScreen() {
   const { t, lang, setLang, voice, setVoice } = useSettings();
+  const model = useModel();
+
+  const download = async (id: string) => {
+    try {
+      await model.download(id);
+    } catch (e) {
+      if (e instanceof NotEnoughSpaceError) Alert.alert(`${t.settings.noSpace} ${formatGb(e.neededBytes)}`);
+      else if ((e as Error)?.name !== 'AbortError') Alert.alert(t.settings.failed, String(e));
+    }
+  };
+
   return (
     <Screen title={t.tabs.settings}>
       <Card title={t.settings.language}>
@@ -19,16 +33,36 @@ export default function SettingsScreen() {
       </Card>
       <Card title={t.settings.model}>
         <ThemedText type="small" themeColor="textSecondary">
-          {t.settings.modelHint}
+          {t.settings.modelHint} {t.settings.wifi}
         </ThemedText>
-        {MODEL_CATALOGUE.map((m) => (
-          <View key={m.id} style={{ gap: 4 }}>
-            <Row label={m.name} value={formatGb(totalBytes(m))} />
-            <Row label={t.settings.ram} value={`${m.minRamGb} GB+`} />
-            <Row label={t.settings.license} value={m.license} />
-            <Btn label={`${t.settings.download} (${t.map.soon})`} onPress={() => {}} disabled />
-          </View>
-        ))}
+        {model.catalogue.map((m) => {
+          const installed = model.installed[m.id];
+          const isActive = model.active?.id === m.id;
+          const dl = model.downloading?.id === m.id ? model.downloading.progress : null;
+          return (
+            <View key={m.id} style={{ gap: 4, paddingTop: 8 }}>
+              <Row label={m.name} value={formatGb(totalBytes(m))} />
+              <Row label={t.settings.ram} value={`${m.minRamGb} GB+`} />
+              <Row label={t.settings.license} value={m.license} />
+              {installed ? (
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <ThemedText type="smallBold">{isActive ? t.settings.active : t.settings.installed}</ThemedText>
+                  {!isActive ? <Btn label={t.settings.use} onPress={() => model.setActive(m.id)} /> : null}
+                  <Btn label={t.settings.remove} onPress={() => model.remove(m.id)} />
+                </View>
+              ) : dl ? (
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <ThemedText type="smallBold">
+                    {Math.floor((dl.bytes / dl.total) * 100)}% · {formatGb(dl.bytes)}
+                  </ThemedText>
+                  <Btn label={t.settings.cancel} onPress={model.cancel} />
+                </View>
+              ) : (
+                <Btn label={t.settings.download} onPress={() => download(m.id)} disabled={!!model.downloading} />
+              )}
+            </View>
+          );
+        })}
       </Card>
     </Screen>
   );

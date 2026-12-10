@@ -28,11 +28,8 @@ export default function AppTabs() {
           <TabTrigger name="map" href="/map" asChild>
             <TabButton>{t.tabs.map}</TabButton>
           </TabTrigger>
-          <TabTrigger name="rations" href="/rations" asChild>
-            <TabButton>{t.tabs.rations}</TabButton>
-          </TabTrigger>
-          <TabTrigger name="prep" href="/prep" asChild>
-            <TabButton>{t.tabs.prep}</TabButton>
+          <TabTrigger name="supplies" href="/supplies" asChild>
+            <TabButton>{t.tabs.supplies}</TabButton>
           </TabTrigger>
           <TabTrigger name="messages" href="/messages" asChild>
             <TabButton>{t.tabs.messages}</TabButton>
