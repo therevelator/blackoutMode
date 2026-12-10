@@ -20,6 +20,17 @@ export function Screen({ title, children }: { title: string; children: ReactNode
   );
 }
 
+/** A screen inside a stack: the native header shows the title and handles the top inset. */
+export function Page({ children }: { children: ReactNode }) {
+  return (
+    <ThemedView style={styles.fill}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
@@ -66,6 +77,35 @@ export function Stepper({ label, value, onChange, step = 1 }: {
   );
 }
 
+export function TextField({ label, value, onChange, placeholder, multiline, keyboardType }: {
+  label?: string;
+  value: string;
+  onChange: (s: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  keyboardType?: 'default' | 'phone-pad' | 'numbers-and-punctuation';
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.field}>
+      {label ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {label}
+        </ThemedText>
+      ) : null}
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textSecondary}
+        multiline={multiline}
+        keyboardType={keyboardType}
+        style={[styles.textField, multiline && styles.multiline, { color: theme.text, borderColor: theme.backgroundSelected }]}
+      />
+    </View>
+  );
+}
+
 export function NumberField({ label, value, onChange, suffix }: {
   label: string;
   value: number;
@@ -108,6 +148,9 @@ export function Btn({ label, onPress, disabled }: { label: string; onPress: () =
 }
 
 const styles = StyleSheet.create({
+  field: { gap: 4 },
+  textField: { borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, fontSize: 16 },
+  multiline: { minHeight: 80, textAlignVertical: 'top' },
   fill: { flex: 1 },
   scroll: {
     padding: Spacing.three,

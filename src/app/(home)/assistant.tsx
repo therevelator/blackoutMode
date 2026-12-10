@@ -2,26 +2,23 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import { Btn, Card, Row, Screen } from '@/components/form';
+import { Btn, Card, Page } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { targetDaysFor } from '@/core/prep';
 import { useTheme } from '@/hooks/use-theme';
 import { STRINGS } from '@/i18n/strings';
 import { ask, type ChatTurn } from '@/services/llm';
 import { placeContext } from '@/services/nearby';
-import { useInventory } from '@/state/inventory';
 import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
 
 type Msg = ChatTurn & { sources?: string[] };
 
-export default function HomeScreen() {
-  const { t, lang, country } = useSettings();
+export default function AssistantScreen() {
+  const { t, lang } = useSettings();
   const theme = useTheme();
   const { active } = useModel();
-  const { food, potableL } = useInventory();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,7 +44,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen title={t.home.title}>
+    <Page>
       <Card title={t.assistant.title}>
         {!active ? (
           <>
@@ -89,13 +86,7 @@ export default function HomeScreen() {
           </>
         )}
       </Card>
-      <Card title={t.home.ready}>
-        <Row label={t.home.model} value={active ? active.name : t.home.none} />
-        <Row label={t.rations.water} value={`${potableL} L`} />
-        <Row label={t.food.title} value={String(food.length)} />
-        <Row label={t.prep.target} value={`${targetDaysFor(country)} ${t.rations.days}`} />
-      </Card>
-    </Screen>
+    </Page>
   );
 }
 
