@@ -192,7 +192,7 @@ export default function MapScreen() {
   const explain = (e: unknown) => {
     if (e instanceof PartialDownloadError) {
       const parts = (e.region.missing ?? []).map((p) => t.map.part[p]).join(', ');
-      Alert.alert(t.map.partialTitle, t.map.partialBody.replace('{parts}', parts));
+      Alert.alert(t.map.partialTitle, `${t.map.partialBody.replace('{parts}', parts)}\n\n${e.details}`.trim());
     } else if (e instanceof AreaTooLargeError) {
       Alert.alert(e.kind === 'tiles' ? t.map.tooLargeTiles : t.map.tooLargeRoads);
     } else {
