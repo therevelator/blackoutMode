@@ -8,6 +8,14 @@ const CODE: Record<string, string> = {
   '.': '.-.-.-', ',': '--..--', '?': '..--..', '/': '-..-.', '-': '-....-', '!': '-.-.--', '@': '.--.-.',
 };
 
+const FROM_CODE: Record<string, string> = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
+FROM_CODE['...---...'] = 'sos';
+
+/** One Morse letter (".-") back to text; unknown codes become "?". */
+export function fromCode(code: string): string {
+  return FROM_CODE[code] ?? '?';
+}
+
 export const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 export function toMorse(text: string): string {

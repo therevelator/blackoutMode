@@ -31,6 +31,7 @@ const GROUPS: { id: 'urgent' | 'guide' | 'tools' | 'prep' | 'tabs'; items: Item[
   {
     id: 'tools',
     items: [
+      { id: 'morseRead', icon: '🔦', href: '/morseRead', essential: true },
       { id: 'compass', icon: '🧭', href: '/compass', essential: true },
       { id: 'barometer', icon: '🌡️', href: '/barometer' },
       { id: 'daylight', icon: '🌅', href: '/daylight', essential: true },

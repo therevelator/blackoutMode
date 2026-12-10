@@ -4,7 +4,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useSettings } from '@/state/settings';
 
 export const TOOL_ROUTES = [
-  'signal', 'imok', 'medical', 'numbers', 'quake', 'book', 'assistant', 'compass', 'barometer', 'daylight',
+  'signal', 'morseRead', 'imok', 'medical', 'numbers', 'quake', 'book', 'assistant', 'compass', 'barometer', 'daylight',
   'track', 'points', 'energy', 'bag', 'family', 'expiry', 'meds', 'journal',
 ] as const;
 export type ToolRoute = (typeof TOOL_ROUTES)[number];
