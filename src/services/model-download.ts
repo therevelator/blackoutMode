@@ -53,15 +53,63 @@ export async function downloadModel(
       continue;
     }
     const part = new File(dir, `${final.name}.part`);
-    if (part.exists) part.delete();
-    const task = new DownloadTask(huggingFaceUrl(m.repo, m.revision, f.path), part, {
-      signal,
-      onProgress: ({ bytesWritten }) => onProgress({ bytes: done + bytesWritten, total }),
-    });
-    const out = await task.downloadAsync();
-    if (!out || !out.exists) throw new Error(`Download failed: ${f.path}`);
+    const out = await downloadFile(huggingFaceUrl(m.repo, m.revision, f.path), part, (b) => onProgress({ bytes: done + b, total }), signal);
     out.move(final);
     done += final.size ?? f.approxBytes;
     onProgress({ bytes: done, total });
   }
+}
+
+const STALL_MS = 30_000;
+const ATTEMPTS = 4;
+
+/**
+ * One file with recovery: a stalled transfer (no bytes for 30 s, common on mobile data and
+ * when the phone changes network) is paused and resumed from where it was, and a failed one
+ * is retried, resuming when the platform kept resume data. Only the current file restarts,
+ * never the files already finished.
+ */
+async function downloadFile(url: string, part: File, onBytes: (b: number) => void, signal?: AbortSignal): Promise<File> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    if (signal?.aborted) throw new Error('aborted');
+    if (part.exists) part.delete();
+    let lastBytes = -1;
+    let lastChange = Date.now();
+    const task = new DownloadTask(url, part, {
+      signal,
+      onProgress: ({ bytesWritten }) => {
+        if (bytesWritten !== lastBytes) {
+          lastBytes = bytesWritten;
+          lastChange = Date.now();
+        }
+        onBytes(bytesWritten);
+      },
+    });
+    let stalled = false;
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastChange > STALL_MS && task.state === 'active') {
+        stalled = true;
+        task.pause();
+      }
+    }, 5_000);
+    try {
+      let out = await task.downloadAsync();
+      // Paused by the watchdog: resume from the bytes we already have.
+      while (out === null && stalled && !signal?.aborted) {
+        stalled = false;
+        lastChange = Date.now();
+        out = await task.resumeAsync();
+      }
+      if (out && out.exists) return out;
+      lastErr = new Error('Download stopped');
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
+    } finally {
+      clearInterval(watchdog);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(`Download failed: ${url}`);
 }

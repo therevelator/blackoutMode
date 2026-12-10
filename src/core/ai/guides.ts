@@ -82,13 +82,59 @@ export function findGuides(question: string, max = 2): Guide[] {
     .map((x) => x.g);
 }
 
-export function systemPrompt(lang: 'ro' | 'en', guides: Guide[]): string {
+const RO_WORDS = /\b(cum|ce|unde|cand|când|este|sunt|pot|fac|am|nu|si|și|de|la|pentru|apa|apă|curent|mancare|mâncare|telefonul|daca|dacă)\b/i;
+
+/** Answer in the language the user wrote in, falling back to the app language. */
+export function detectLang(text: string, fallback: 'ro' | 'en'): 'ro' | 'en' {
+  if (/[ăâîșşțţ]/i.test(text)) return 'ro';
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.length === 0) return fallback;
+  const ro = words.filter((w) => RO_WORDS.test(w)).length;
+  const en = words.filter((w) => /^(how|what|where|when|is|are|can|do|i|the|a|to|of|my|you|get|which)$/.test(w)).length;
+  if (ro > en) return 'ro';
+  if (en > ro) return 'en';
+  return fallback;
+}
+
+export function systemPrompt(lang: 'ro' | 'en', guides: Guide[], modelName?: string): string {
   const ctx = guides.map((g) => `[${g.title[lang]}]\n${g.body[lang]}`).join('\n\n');
   return lang === 'ro'
-    ? `Ești asistentul offline BlackoutMode pentru situații de urgență. Răspunzi scurt, în română, cu pași practici. ` +
+    ? `Ești asistentul offline BlackoutMode pentru situații de urgență${modelName ? `, rulezi local pe telefon cu modelul ${modelName}` : ''}. ` +
+        `Răspunzi în română, scurt (cel mult 8 rânduri), cu pași practici, fără să repeți idei. ` +
         `Pentru sfaturi de siguranță sau medicale folosește doar ghidurile de mai jos și spune din ce ghid ai luat informația. ` +
         `Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.\n\nGhiduri:\n${ctx || '(niciun ghid potrivit)'}`
-    : `You are the BlackoutMode offline emergency assistant. Answer briefly in English with practical steps. ` +
+    : `You are the BlackoutMode offline emergency assistant${modelName ? `, running locally on the phone with the ${modelName} model` : ''}. ` +
+        `Answer in English, briefly (at most 8 lines), with practical steps and no repetition. ` +
         `For safety or medical advice use only the guides below and say which guide you used. ` +
         `Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.\n\nGuides:\n${ctx || '(no matching guide)'}`;
+}
+
+/**
+ * Small models sometimes get stuck repeating themselves. True when the tail of the text
+ * is the same chunk three times in a row, so generation can be stopped early.
+ */
+export function isLooping(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ');
+  for (let len = 8; len <= 200 && len * 3 <= t.length; len++) {
+    const a = t.slice(-len);
+    if (t.slice(-2 * len, -len) === a && t.slice(-3 * len, -2 * len) === a) return true;
+  }
+  return false;
+}
+
+/** Cut a looping answer back to its first copy of the repeated chunk. */
+export function trimLoop(text: string): string {
+  const t = text.replace(/[ \t]+/g, ' ');
+  for (let len = 8; len <= 200 && len * 2 <= t.length; len++) {
+    for (let i = 0; i + 2 * len <= t.length; i++) {
+      const a = t.slice(i, i + len);
+      if (t.slice(i + len, i + 2 * len) === a && t.indexOf(a, i + 2 * len) === i + 2 * len) {
+        // finish the sentence the cut landed in
+        const rest = t.slice(i + len, i + 2 * len);
+        const end = rest.search(/[.!?\n]/);
+        return (t.slice(0, i + len) + (end >= 0 ? rest.slice(0, end + 1) : '')).trim();
+      }
+    }
+  }
+  return text.trim();
 }

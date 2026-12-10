@@ -1,7 +1,7 @@
 import { initLlama, type LlamaContext, type RNLlamaOAICompatibleMessage } from 'llama.rn';
 
 import { FOOD_SCHEMA, foodPrompt, parseFoodJson } from '@/core/ai/food-vision';
-import { findGuides, systemPrompt, type Guide } from '@/core/ai/guides';
+import { detectLang, findGuides, isLooping, systemPrompt, trimLoop, type Guide } from '@/core/ai/guides';
 import type { FoodItem } from '@/core/food';
 import type { ModelEntry } from '@/core/models';
 import type { Lang } from '@/i18n/strings';
@@ -55,17 +55,42 @@ export async function ask(
 ): Promise<{ text: string; guides: Guide[] }> {
   const c = await getContext(m);
   const guides = findGuides(question);
+  const replyLang = detectLang(question, lang);
   const messages: RNLlamaOAICompatibleMessage[] = [
-    { role: 'system', content: systemPrompt(lang, guides) },
-    ...history.slice(-6).map((t) => ({ role: t.role, content: t.text })),
+    { role: 'system', content: systemPrompt(replyLang, guides, m.name) },
+    // Only the last few turns; old answers that went wrong would otherwise be copied.
+    ...history.slice(-4).map((t) => ({ role: t.role, content: t.text })),
     { role: 'user', content: question },
   ];
   let acc = '';
-  const res = await c.completion({ messages, n_predict: 400, temperature: 0.3, enable_thinking: false }, (d) => {
-    acc += d.token;
-    onToken(acc);
-  });
-  return { text: res.text.trim(), guides };
+  let looped = false;
+  const res = await c.completion(
+    {
+      messages,
+      n_predict: 350,
+      // Qwen's recommended non-thinking settings plus repetition penalties: small quantised
+      // models loop badly with low temperature and no penalties.
+      temperature: 0.7,
+      top_p: 0.8,
+      top_k: 20,
+      min_p: 0,
+      penalty_repeat: 1.1,
+      penalty_last_n: 256,
+      penalty_present: 1.0,
+      dry_multiplier: 0.8,
+      enable_thinking: false,
+    },
+    (d) => {
+      acc += d.token;
+      if (!looped && acc.length > 60 && isLooping(acc)) {
+        looped = true;
+        c.stopCompletion();
+      }
+      onToken(looped ? trimLoop(acc) : acc);
+    },
+  );
+  const text = looped || isLooping(res.text) ? trimLoop(res.text || acc) : res.text.trim();
+  return { text, guides };
 }
 
 /** Photo of food → inventory items (the user reviews them before saving). */
@@ -86,5 +111,7 @@ export async function readFoodPhoto(m: ModelEntry, lang: Lang, imageUri: string)
     enable_thinking: false,
     response_format: { type: 'json_schema', json_schema: { strict: true, schema: FOOD_SCHEMA } },
   });
+  // Drop the image from the KV cache so the next chat question does not see it.
+  await c.clearCache(false).catch(() => {});
   return parseFoodJson(res.text, `ph${Date.now()}`);
 }

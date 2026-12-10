@@ -32,3 +32,21 @@ describe('guides', () => {
     expect(p).toContain('112');
   });
 });
+
+describe('assistant guards', () => {
+  it('answers in the language of the question', async () => {
+    const { detectLang } = await import('../ai/guides');
+    expect(detectLang('Cum îmi încarc telefonul dacă nu am curent', 'en')).toBe('ro');
+    expect(detectLang('cum fac apa potabila', 'en')).toBe('ro');
+    expect(detectLang('How to get electricity', 'ro')).toBe('en');
+    expect(detectLang('ok', 'ro')).toBe('ro');
+  });
+
+  it('spots and trims repetition loops', async () => {
+    const { isLooping, trimLoop } = await import('../ai/guides');
+    const loop = 'Start. ' + 'I am the assistant. '.repeat(4);
+    expect(isLooping(loop)).toBe(true);
+    expect(isLooping('Fill bottles. Keep the fridge shut. Charge power banks.')).toBe(false);
+    expect(trimLoop(loop)).toBe('Start. I am the assistant.');
+  });
+});
