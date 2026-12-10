@@ -8,7 +8,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { targetDaysFor } from '@/core/prep';
 import { useTheme } from '@/hooks/use-theme';
+import { STRINGS } from '@/i18n/strings';
 import { ask, type ChatTurn } from '@/services/llm';
+import { placeContext } from '@/services/nearby';
 import { useInventory } from '@/state/inventory';
 import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
@@ -34,7 +36,7 @@ export default function HomeScreen() {
     setBusy(true);
     setPartial(t.assistant.loading);
     try {
-      const res = await ask(active, lang, history, q, setPartial);
+      const res = await ask(active, lang, history, q, setPartial, (l) => placeContext(l, STRINGS[l]));
       setMsgs((m) => [...m, { role: 'assistant', text: res.text, sources: res.guides.map((g) => g.title[lang]) }]);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', text: String(e) }]);

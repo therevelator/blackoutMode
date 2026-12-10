@@ -50,3 +50,20 @@ describe('assistant guards', () => {
     expect(trimLoop(loop)).toBe('Start. I am the assistant.');
   });
 });
+
+describe('location context', () => {
+  it('lists the closest places per category with distances', async () => {
+    const { locationContext, systemPrompt } = await import('../ai/guides');
+    const ctx = locationContext('ro', { lat: 45.6, lng: 25.6 }, [
+      { category: 'hospital', label: 'Spital', name: 'Județean', distanceM: 2300, needsPower: false },
+      { category: 'atm', label: 'Bancomat', name: '', distanceM: 120, needsPower: true },
+      { category: 'atm', label: 'Bancomat', name: 'BT', distanceM: 300, needsPower: true },
+      { category: 'atm', label: 'Bancomat', name: 'BCR', distanceM: 900, needsPower: true },
+    ]);
+    expect(ctx).toContain('45.60000, 25.60000');
+    expect(ctx).toContain('- Bancomat: 120 m, poate să nu meargă fără curent');
+    expect(ctx).toContain('- Spital „Județean”: 2.3 km');
+    expect(ctx).not.toContain('BCR');
+    expect(systemPrompt('ro', [], 'Qwen', ctx)).toContain('Unde e utilizatorul acum');
+  });
+});

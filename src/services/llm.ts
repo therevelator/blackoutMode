@@ -52,12 +52,14 @@ export async function ask(
   history: ChatTurn[],
   question: string,
   onToken: (text: string) => void,
+  place?: (replyLang: Lang) => Promise<string>,
 ): Promise<{ text: string; guides: Guide[] }> {
   const c = await getContext(m);
   const guides = findGuides(question);
   const replyLang = detectLang(question, lang);
+  const where = place ? await place(replyLang) : '';
   const messages: RNLlamaOAICompatibleMessage[] = [
-    { role: 'system', content: systemPrompt(replyLang, guides, m.name) },
+    { role: 'system', content: systemPrompt(replyLang, guides, m.name, where || undefined) },
     // Only the last few turns; old answers that went wrong would otherwise be copied.
     ...history.slice(-4).map((t) => ({ role: t.role, content: t.text })),
     { role: 'user', content: question },

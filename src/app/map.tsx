@@ -329,6 +329,7 @@ export default function MapScreen() {
             <Btn label={t.map.stop} onPress={nav.stop} />
           ) : (
             <>
+              <ThemedText type="small">{t.map.howToNav}</ThemedText>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {ALL.map((c) => {
                   const on = filter.includes(c);
@@ -392,7 +393,6 @@ export default function MapScreen() {
                       </View>
                     );
                   })}
-                  <ThemedText type="small" themeColor="textSecondary">{t.map.longPressHint}</ThemedText>
                 </>
               ) : (
                 <ThemedText type="small" themeColor="textSecondary">{t.map.noRegion}</ThemedText>

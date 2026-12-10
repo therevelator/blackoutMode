@@ -96,17 +96,22 @@ export function detectLang(text: string, fallback: 'ro' | 'en'): 'ro' | 'en' {
   return fallback;
 }
 
-export function systemPrompt(lang: 'ro' | 'en', guides: Guide[], modelName?: string): string {
+export function systemPrompt(lang: 'ro' | 'en', guides: Guide[], modelName?: string, place?: string): string {
+  const where = place
+    ? lang === 'ro'
+      ? `\n\nUnde e utilizatorul acum (folosește când întreabă de locuri apropiate, nu inventa altele):\n${place}`
+      : `\n\nWhere the user is now (use it for questions about nearby places, do not invent others):\n${place}`
+    : '';
   const ctx = guides.map((g) => `[${g.title[lang]}]\n${g.body[lang]}`).join('\n\n');
   return lang === 'ro'
     ? `Ești asistentul offline BlackoutMode pentru situații de urgență${modelName ? `, rulezi local pe telefon cu modelul ${modelName}` : ''}. ` +
         `Răspunzi în română, scurt (cel mult 8 rânduri), cu pași practici, fără să repeți idei. ` +
         `Pentru sfaturi de siguranță sau medicale folosește doar ghidurile de mai jos și spune din ce ghid ai luat informația. ` +
-        `Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.\n\nGhiduri:\n${ctx || '(niciun ghid potrivit)'}`
+        `Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.\n\nGhiduri:\n${ctx || '(niciun ghid potrivit)'}${where}`
     : `You are the BlackoutMode offline emergency assistant${modelName ? `, running locally on the phone with the ${modelName} model` : ''}. ` +
         `Answer in English, briefly (at most 8 lines), with practical steps and no repetition. ` +
         `For safety or medical advice use only the guides below and say which guide you used. ` +
-        `Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.\n\nGuides:\n${ctx || '(no matching guide)'}`;
+        `Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.\n\nGuides:\n${ctx || '(no matching guide)'}${where}`;
 }
 
 /**
@@ -137,4 +142,49 @@ export function trimLoop(text: string): string {
     }
   }
   return text.trim();
+}
+
+export type NearbyPoi = { category: string; label: string; name: string; distanceM: number; needsPower: boolean };
+
+/**
+ * What the assistant should know about where the user is: position and the closest
+ * places of each kind from the downloaded areas, so it can say "nearest hospital is ...".
+ */
+export function locationContext(
+  lang: 'ro' | 'en',
+  here: { lat: number; lng: number } | null,
+  nearby: NearbyPoi[],
+  perCategory = 2,
+  max = 16,
+): string {
+  if (!here && nearby.length === 0) return '';
+  const lines: string[] = [];
+  if (here) {
+    lines.push(
+      lang === 'ro'
+        ? `Poziția utilizatorului (GPS): ${here.lat.toFixed(5)}, ${here.lng.toFixed(5)}.`
+        : `User position (GPS): ${here.lat.toFixed(5)}, ${here.lng.toFixed(5)}.`,
+    );
+  }
+  const count = new Map<string, number>();
+  const picked = [...nearby]
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .filter((p) => {
+      const n = count.get(p.category) ?? 0;
+      if (n >= perCategory) return false;
+      count.set(p.category, n + 1);
+      return true;
+    })
+    .slice(0, max);
+  if (picked.length) {
+    lines.push(lang === 'ro' ? 'Cele mai apropiate locuri (din hărțile descărcate):' : 'Nearest places (from downloaded maps):');
+    for (const p of picked) {
+      const d = p.distanceM < 1000 ? `${Math.round(p.distanceM / 10) * 10} m` : `${(p.distanceM / 1000).toFixed(1)} km`;
+      const power = p.needsPower ? (lang === 'ro' ? ', poate să nu meargă fără curent' : ', may not work without power') : '';
+      lines.push(`- ${p.label}${p.name ? ` „${p.name}”` : ''}: ${d}${power}`);
+    }
+  } else {
+    lines.push(lang === 'ro' ? 'Nu există hărți descărcate pentru zona asta.' : 'No downloaded maps for this area.');
+  }
+  return lines.join('\n');
 }
