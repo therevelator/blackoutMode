@@ -8,7 +8,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeSyntheticEvent } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Btn, Row } from '@/components/form';
@@ -16,7 +16,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { distance, type BBox } from '@/core/nav/geo';
+import type { RoadGraph } from '@/core/nav/graph';
 import type { Poi, PoiCategory } from '@/core/nav/pois';
+import { parsePhoton, photonUrl, searchOffline, type SearchHit } from '@/core/nav/search';
 import { formatDistance, stepText } from '@/core/nav/text';
 import { useLocation } from '@/features/nav/use-location';
 import { useNavigation } from '@/features/nav/use-navigation';
@@ -52,6 +54,9 @@ export default function MapScreen() {
   const [bounds, setBounds] = useState<BBox | null>(null);
   const [regions, setRegions] = useState<Region[]>([]);
   const [pois, setPois] = useState<Poi[]>([]);
+  const [graphs, setGraphs] = useState<RoadGraph[]>([]);
+  const [online, setOnline] = useState<SearchHit[]>([]);
+  const [offline, setOffline] = useState(false);
   const [filter, setFilter] = useState<PoiCategory[]>(DEFAULT_FILTER);
   const [query, setQuery] = useState('');
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
@@ -76,21 +81,59 @@ export default function MapScreen() {
   useEffect(() => {
     (async () => {
       const all: Poi[] = [];
+      const gs: RoadGraph[] = [];
       for (const r of regions) {
         const d = await loadRegion(r.id);
-        if (d) all.push(...d.pois);
+        if (d) {
+          all.push(...d.pois);
+          gs.push(d.graph);
+        }
       }
       setPois(all);
+      setGraphs(gs);
     })();
   }, [regions]);
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return pois.filter((p) => {
-      if (q) return p.name.toLowerCase().includes(q) || t.map.cat[p.category].toLowerCase().includes(q);
-      return filter.includes(p.category);
-    });
-  }, [pois, filter, query, t]);
+  const visible = useMemo(() => pois.filter((p) => filter.includes(p.category)), [pois, filter]);
+
+  const q = query.trim();
+  const here = fix?.at ?? null;
+  const localHits = useMemo(
+    () => searchOffline(q, pois, graphs, (c) => t.map.cat[c], here),
+    [q, pois, graphs, t, here],
+  );
+
+  // Online, also ask the OpenStreetMap geocoder so cities and addresses outside downloaded areas show up.
+  useEffect(() => {
+    if (q.length < 3) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(photonUrl(q, lang, here), { signal: ctrl.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        setOnline(parsePhoton(await res.json()));
+        setOffline(false);
+      } catch {
+        if (!ctrl.signal.aborted) {
+          setOnline([]);
+          setOffline(true);
+        }
+      }
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+    // here changes every GPS fix; the geocoder only uses it as a bias, so leave it out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, lang]);
+
+  const hits = q.length >= 2 ? [...localHits, ...(q.length >= 3 ? online : [])] : [];
+
+  const pick = (h: SearchHit) => {
+    Keyboard.dismiss();
+    camera.current?.flyTo({ center: h.at, zoom: h.kind === 'place' ? 14 : 16, duration: 800 });
+  };
 
   const nearest = useMemo(() => {
     if (!fix) return visible.slice(0, 5);
@@ -226,6 +269,9 @@ export default function MapScreen() {
             onChangeText={setQuery}
             placeholder={t.map.search}
             placeholderTextColor={theme.textSecondary}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            autoCorrect={false}
             style={[styles.search, { backgroundColor: theme.background, color: theme.text }]}
           />
         )}
@@ -256,7 +302,32 @@ export default function MapScreen() {
                 })}
               </ScrollView>
 
-              {pois.length > 0 ? (
+              {q.length >= 2 ? (
+                <>
+                  <ThemedText type="smallBold">{t.map.results}</ThemedText>
+                  {hits.length === 0 ? <ThemedText type="small" themeColor="textSecondary">{t.map.noResults}</ThemedText> : null}
+                  {hits.slice(0, 15).map((h) => (
+                    <View key={h.id} style={styles.poiRow}>
+                      <Pressable style={styles.poiText} onPress={() => pick(h)}>
+                        <ThemedText type="small">{h.label}</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {[
+                            h.kind === 'place' ? h.detail : null,
+                            here ? formatDistance(distance(here, h.at), lang) : null,
+                            h.kind === 'place' ? t.map.online : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </ThemedText>
+                      </Pressable>
+                      <Btn label={t.map.navigate} onPress={() => nav.start(h.at)} disabled={!fix} />
+                    </View>
+                  ))}
+                  {offline && q.length >= 3 ? (
+                    <ThemedText type="small" themeColor="textSecondary">{t.map.offlineOnly}</ThemedText>
+                  ) : null}
+                </>
+              ) : pois.length > 0 ? (
                 <>
                   <ThemedText type="smallBold">{t.map.nearest}</ThemedText>
                   {nearest.map((x) => {
