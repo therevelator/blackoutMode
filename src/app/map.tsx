@@ -4,9 +4,10 @@ import {
   Layer,
   Map,
   NativeUserLocation,
+  type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -54,6 +55,19 @@ export default function MapScreen() {
   const [filter, setFilter] = useState<PoiCategory[]>(DEFAULT_FILTER);
   const [query, setQuery] = useState('');
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  const camera = useRef<CameraRef>(null);
+  const centered = useRef(false);
+
+  const locate = () => {
+    if (fix) camera.current?.flyTo({ center: fix.at, zoom: 14, duration: 800 });
+  };
+
+  // Jump to the user the first time GPS answers, so the download area starts where they are.
+  useEffect(() => {
+    if (!fix || centered.current) return;
+    centered.current = true;
+    camera.current?.jumpTo({ center: fix.at, zoom: 13 });
+  }, [fix]);
 
   useEffect(() => {
     listRegions().then(setRegions);
@@ -150,6 +164,7 @@ export default function MapScreen() {
         onRegionDidChange={onRegion}
         onLongPress={(e) => nav.start(e.nativeEvent.lngLat)}>
         <Camera
+          ref={camera}
           initialViewState={{ center: [26.1025, 44.4268], zoom: 11 }}
           trackUserLocation={navigating ? 'course' : undefined}
           {...(navigating ? { zoom: 17, pitch: 45 } : {})}
@@ -180,6 +195,16 @@ export default function MapScreen() {
           />
         </GeoJSONSource>
       </Map>
+
+      {!navigating ? (
+        <Pressable
+          onPress={locate}
+          disabled={!fix}
+          accessibilityLabel={t.map.locate}
+          style={({ pressed }) => [styles.locate, { backgroundColor: theme.background, opacity: !fix ? 0.4 : pressed ? 0.7 : 1 }]}>
+          <ThemedText style={styles.locateIcon}>◎</ThemedText>
+        </Pressable>
+      ) : null}
 
       <SafeAreaView edges={['top']} style={styles.top} pointerEvents="box-none">
         {navigating && nav.progress ? (
@@ -297,4 +322,20 @@ const styles = StyleSheet.create({
   chipOn: { color: '#ffffff' },
   poiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   poiText: { flex: 1 },
+  locate: {
+    position: 'absolute',
+    right: Spacing.three,
+    bottom: '44%',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  locateIcon: { fontSize: 26, lineHeight: 30, color: '#0b6cff' },
 });

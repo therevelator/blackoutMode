@@ -81,6 +81,7 @@ const ro = {
     remaining: 'Rămas',
     needsPower: 'probabil nu merge fără curent',
     locating: 'Caut semnal GPS...',
+    locate: 'Arată-mi poziția',
     permission: 'Am nevoie de acces la locație pentru GPS.',
     cat: {
       hospital: 'Spital', clinic: 'Dispensar / clinică', pharmacy: 'Farmacie', police: 'Poliție', fire: 'Pompieri',
@@ -258,6 +259,7 @@ const en: Dict = {
     remaining: 'Remaining',
     needsPower: 'probably down without power',
     locating: 'Waiting for GPS...',
+    locate: 'Show my location',
     permission: 'Location access is needed for GPS.',
     cat: {
       hospital: 'Hospital', clinic: 'Clinic / doctor', pharmacy: 'Pharmacy', police: 'Police', fire: 'Fire station',
