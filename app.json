@@ -10,7 +10,14 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.therevelator.blackoutmode",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "BlackoutMode folosește Bluetooth ca să trimită mesaje direct altor telefoane cu aplicația, fără rețea.",
+        "UIBackgroundModes": [
+          "bluetooth-central",
+          "bluetooth-peripheral"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -40,7 +47,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "BlackoutMode folose\u0219te GPS-ul ca s\u0103-\u021bi arate unde e\u0219ti pe harta offline \u0219i s\u0103 te ghideze pas cu pas, f\u0103r\u0103 internet."
+          "locationWhenInUsePermission": "BlackoutMode folosește GPS-ul ca să-ți arate unde ești pe harta offline și să te ghideze pas cu pas, fără internet."
         }
       ],
       [
@@ -55,8 +62,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "BlackoutMode cite\u0219te poze cu m\u00e2ncarea ca s\u0103 fac\u0103 inventarul \u0219i planul de ra\u021bie. Pozele r\u0103m\u00e2n pe telefon.",
-          "cameraPermission": "BlackoutMode fotografiaz\u0103 m\u00e2ncarea ca s\u0103 fac\u0103 inventarul \u0219i planul de ra\u021bie. Pozele r\u0103m\u00e2n pe telefon."
+          "photosPermission": "BlackoutMode citește poze cu mâncarea ca să facă inventarul și planul de rație. Pozele rămân pe telefon.",
+          "cameraPermission": "BlackoutMode fotografiază mâncarea ca să facă inventarul și planul de rație. Pozele rămân pe telefon."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "BlackoutMode folosește camera ca să citească codul QR al unui contact și să fotografieze mâncarea.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
         }
       ]
     ],

@@ -120,11 +120,13 @@ export function fromUtf8(b: Uint8Array): string {
   for (let i = 0; i < b.length; ) {
     const x = b[i];
     let c: number;
-    if (x < 0x80) (c = x), (i += 1);
-    else if (x < 0xe0) (c = ((x & 31) << 6) | (b[i + 1] & 63)), (i += 2);
-    else if (x < 0xf0) (c = ((x & 15) << 12) | ((b[i + 1] & 63) << 6) | (b[i + 2] & 63)), (i += 3);
-    else (c = ((x & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63)), (i += 4);
+    let n: number;
+    if (x < 0x80) [c, n] = [x, 1];
+    else if (x < 0xe0) [c, n] = [((x & 31) << 6) | (b[i + 1] & 63), 2];
+    else if (x < 0xf0) [c, n] = [((x & 15) << 12) | ((b[i + 1] & 63) << 6) | (b[i + 2] & 63), 3];
+    else [c, n] = [((x & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63), 4];
     s += String.fromCodePoint(c);
+    i += n;
   }
   return s;
 }

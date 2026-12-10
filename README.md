@@ -6,16 +6,16 @@ Plan de funcționalități: https://claude.ai/artifact/M78uogUpuMpbjsTjUxMujX
 
 ## Status
 
-Early foundation. What works today:
+MVP. What works today:
 
-- Expo (SDK 58) + Expo Router app with six tabs: Home, Map, Rations, Prepare, Messages, Settings
+- Expo (SDK 58) + Expo Router app with five tabs: Home (assistant), Map, Supplies (rations + prepare), Messages, Settings
 - Romanian / English UI, language and region detected from the phone
-- Water calculator: daily need per person, hot weather, potable vs. non-potable water
-- Food calculator: daily kcal per household, reduced ration that never cuts children, pregnant people or seniors
+- Offline maps: pick an area, download tiles (OpenFreeMap), points of interest (police, hospital, clinic, pharmacy, ATM, fuel...) and the road graph from OpenStreetMap
+- Offline car navigation: A* routing on the phone, turn-by-turn steps, voice prompts (can be turned off in Settings), rerouting when you leave the route
+- On-device AI (llama.rn): models downloaded from Hugging Face in Settings; assistant chat grounded in offline guides; food photo to editable inventory with expiry dates
+- Water and food plans: daily need per person, perishables first, reduced ration that never cuts children, pregnant people or seniors
 - Prepare mode: target days from official national guidance, wallet in several currencies (e.g. RON + EUR + USD), shopping list that spends the budget by priority
-- AI model catalogue (Hugging Face, GGUF) shown in Settings; download comes next
-
-Not yet: offline maps and routing, model download and inference, photo inventory, messaging.
+- Messages over Bluetooth LE between phones (iPhone and Android): contacts added by QR in person, end-to-end encrypted (X25519), messages wait in an outbox until the contact is in range, delivery receipts, quick "I'm OK" / location / SOS. On iPhone messages arrive while the app is open. Native code in `modules/ble-messaging`.
 
 ## Design rules
 
@@ -27,6 +27,7 @@ Not yet: offline maps and routing, model download and inference, photo inventory
 
 ```
 src/app/        screens (Expo Router)
+modules/        local native Expo modules (Bluetooth messaging)
 src/core/       pure TypeScript logic, no React, fully unit tested
 src/i18n/       Romanian and English strings
 src/state/      React context for settings and household

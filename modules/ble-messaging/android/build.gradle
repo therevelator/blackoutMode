@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.blemessaging'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.blemessaging"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lint {
+    // permissions are requested from JS before start() is called
+    disable 'MissingPermission'
+  }
+}

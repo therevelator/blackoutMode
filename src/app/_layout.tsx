@@ -6,6 +6,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { HouseholdProvider } from '@/state/household';
 import { InventoryProvider } from '@/state/inventory';
+import { MessagesProvider } from '@/state/messages';
 import { ModelProvider } from '@/state/model';
 import { SettingsProvider } from '@/state/settings';
 
@@ -18,10 +19,12 @@ export default function RootLayout() {
       <HouseholdProvider>
         <InventoryProvider>
           <ModelProvider>
-            <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-              <AnimatedSplashOverlay />
-              <AppTabs />
-            </ThemeProvider>
+            <MessagesProvider>
+              <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+                <AnimatedSplashOverlay />
+                <AppTabs />
+              </ThemeProvider>
+            </MessagesProvider>
           </ModelProvider>
         </InventoryProvider>
       </HouseholdProvider>
