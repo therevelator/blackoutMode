@@ -15,7 +15,9 @@ import { placeContext } from '@/services/nearby';
 import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
 
-type Msg = ChatTurn & { sources?: { id: string; title: string }[] };
+/** `by` says who wrote an answer: the on-device model (with its speed) or the book, with no AI. */
+type By = { kind: 'model'; name: string; tokens: number; tokPerSec: number; ms: number } | { kind: 'book' };
+type Msg = ChatTurn & { sources?: { id: string; title: string }[]; by?: By };
 
 export default function AssistantScreen() {
   const { t, m: more, lang, lowPower } = useSettings();
@@ -38,8 +40,8 @@ export default function AssistantScreen() {
         ...m,
         { role: 'user', text: q },
         c
-          ? { role: 'assistant', text: excerptFor(c, lang, q, 2500), sources: [{ id: c.id, title: c.title[lang] }] }
-          : { role: 'assistant', text: more.book.noHits },
+          ? { role: 'assistant', text: excerptFor(c, lang, q, 2500), sources: [{ id: c.id, title: c.title[lang] }], by: { kind: 'book' } }
+          : { role: 'assistant', text: more.book.noHits, by: { kind: 'book' } },
       ]);
       return;
     }
@@ -49,7 +51,15 @@ export default function AssistantScreen() {
     setPartial(t.assistant.loading);
     try {
       const res = await ask(active, lang, history, q, setPartial, (l) => placeContext(l, STRINGS[l]));
-      setMsgs((m) => [...m, { role: 'assistant', text: res.text, sources: res.guides.map((g) => ({ id: g.id, title: g.title[lang] })) }]);
+      setMsgs((m) => [
+        ...m,
+        {
+          role: 'assistant',
+          text: res.text,
+          sources: res.guides.map((g) => ({ id: g.id, title: g.title[lang] })),
+          by: { kind: 'model', name: active.name, tokens: res.tokens, tokPerSec: res.tokPerSec, ms: res.ms },
+        },
+      ]);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', text: String(e) }]);
     } finally {
@@ -61,6 +71,9 @@ export default function AssistantScreen() {
   return (
     <Page>
       <Card title={t.assistant.title}>
+        <ThemedText type="smallBold" style={lowPower || !active ? styles.byBook : styles.byModel}>
+          {lowPower || !active ? `📖 ${more.ai.modeBook}` : `🤖 ${more.ai.modeModel} ${active.name}`}
+        </ThemedText>
         {lowPower ? (
           <ThemedText type="small" themeColor="textSecondary">{more.settings.bookOnly}</ThemedText>
         ) : !active ? (
@@ -75,6 +88,13 @@ export default function AssistantScreen() {
             {msgs.map((m, i) => (
               <ThemedView key={i} type={m.role === 'user' ? 'backgroundSelected' : 'background'} style={styles.bubble}>
                 <ThemedText type="small">{m.text}</ThemedText>
+                {m.by ? (
+                  <ThemedText type="small" style={m.by.kind === 'model' ? styles.byModel : styles.byBook}>
+                    {m.by.kind === 'model'
+                      ? `🤖 ${more.ai.byModel} ${m.by.name.replace(/\s*\(.*\)/, '')} · ${m.by.tokens} tokens · ${m.by.tokPerSec} tok/s · ${(m.by.ms / 1000).toFixed(1)} s`
+                      : `📖 ${more.ai.byBook}`}
+                  </ThemedText>
+                ) : null}
                 {m.sources?.map((src) =>
                   BOOK.some((b) => b.id === src.id) ? (
                     <Pressable key={src.id} onPress={() => router.push({ pathname: '/book/[id]', params: { id: src.id } })}>
@@ -118,6 +138,8 @@ export default function AssistantScreen() {
 
 const styles = StyleSheet.create({
   link: { color: '#0b6cff' },
+  byModel: { color: '#2e7d32' },
+  byBook: { color: '#a15c00' },
   bubble: { borderRadius: Spacing.three, padding: Spacing.two, gap: 2 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   input: { flex: 1, borderWidth: 1, borderRadius: Spacing.two, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, maxHeight: 120 },

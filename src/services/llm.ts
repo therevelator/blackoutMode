@@ -53,8 +53,9 @@ export async function ask(
   question: string,
   onToken: (text: string) => void,
   place?: (replyLang: Lang) => Promise<string>,
-): Promise<{ text: string; guides: Guide[] }> {
+): Promise<{ text: string; guides: Guide[]; tokens: number; tokPerSec: number; ms: number }> {
   const c = await getContext(m);
+  const started = Date.now();
   const guides = findGuides(question);
   const replyLang = detectLang(question, lang);
   const where = place ? await place(replyLang) : '';
@@ -95,7 +96,14 @@ export async function ask(
     },
   );
   const text = cleanAnswer(looped || isLooping(res.text) ? trimLoop(res.text || acc) : res.text.trim());
-  return { text, guides };
+  const tm = res.timings;
+  return {
+    text,
+    guides,
+    tokens: tm?.predicted_n ?? 0,
+    tokPerSec: Math.round((tm?.predicted_per_second ?? 0) * 10) / 10,
+    ms: Date.now() - started,
+  };
 }
 
 export class PhotoNotUnderstoodError extends Error {}
