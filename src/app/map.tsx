@@ -7,6 +7,7 @@ import {
   type CameraRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import { Btn, Row } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
-import { distance, type BBox } from '@/core/nav/geo';
+import { distance, type BBox, type LngLat } from '@/core/nav/geo';
 import type { RoadGraph } from '@/core/nav/graph';
 import type { Poi, PoiCategory } from '@/core/nav/pois';
 import { parsePhoton, photonUrl, searchOffline, type SearchHit } from '@/core/nav/search';
@@ -36,6 +37,7 @@ import {
   type DownloadProgress,
   type Region,
 } from '@/services/regions';
+import { PLACE_COLOR, PLACE_ICON, PLACE_KINDS, usePlaces } from '@/state/places';
 import { useSettings } from '@/state/settings';
 
 const ALL: PoiCategory[] = [
@@ -48,7 +50,10 @@ const COLOR: Record<PoiCategory, string> = {
 };
 
 export default function MapScreen() {
-  const { t, lang, voice } = useSettings();
+  const { t, m, lang, voice } = useSettings();
+  const mine = usePlaces();
+  const [picked, setPicked] = useState<LngLat | null>(null);
+  const params = useLocalSearchParams<{ to?: string }>();
   const theme = useTheme();
   const { fix, denied } = useLocation();
   const nav = useNavigation(fix?.at ?? null, lang, voice);
@@ -170,6 +175,35 @@ export default function MapScreen() {
     [visible],
   );
 
+  const placeGeo = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: mine.places.map((p) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: p.at },
+        properties: { color: PLACE_COLOR[p.kind], name: p.name },
+      })),
+    }),
+    [mine.places],
+  );
+
+  const trackGeo = useMemo<GeoJSON.FeatureCollection | null>(
+    () =>
+      mine.track.length >= 2
+        ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: mine.track }, properties: {} }] }
+        : null,
+    [mine.track],
+  );
+
+  // Opened from "My places" → "Navigate": start as soon as there is a GPS fix.
+  const hasFix = !!fix;
+  useEffect(() => {
+    if (!params.to || !hasFix) return;
+    const [lng, lat] = params.to.split(',').map(Number);
+    router.setParams({ to: undefined });
+    if (Number.isFinite(lng) && Number.isFinite(lat)) nav.start([lng, lat]);
+  }, [params.to, hasFix, nav]);
+
   const routeGeo = useMemo<GeoJSON.FeatureCollection | null>(
     () =>
       nav.active
@@ -239,7 +273,7 @@ export default function MapScreen() {
         mapStyle={MAP_STYLE}
         compass
         onRegionDidChange={onRegion}
-        onLongPress={(e) => nav.start(e.nativeEvent.lngLat)}>
+        onLongPress={(e) => setPicked(e.nativeEvent.lngLat as LngLat)}>
         <Camera
           ref={camera}
           initialViewState={{ center: [26.1025, 44.4268], zoom: 11 }}
@@ -253,6 +287,24 @@ export default function MapScreen() {
             <Layer id="route-line" type="line" style={{ lineColor: '#0b6cff', lineWidth: 6, lineCap: 'round', lineJoin: 'round' }} />
           </GeoJSONSource>
         ) : null}
+        {trackGeo ? (
+          <GeoJSONSource id="track" data={trackGeo}>
+            <Layer id="track-line" type="line" style={{ lineColor: '#ff6d00', lineWidth: 4, lineDasharray: [2, 1.5], lineCap: 'round' }} />
+          </GeoJSONSource>
+        ) : null}
+        <GeoJSONSource id="mine" data={placeGeo}>
+          <Layer
+            id="mine-dots"
+            type="circle"
+            style={{ circleRadius: 9, circleColor: ['get', 'color'], circleStrokeWidth: 3, circleStrokeColor: '#ffeb3b' }}
+          />
+          <Layer
+            id="mine-labels"
+            type="symbol"
+            minzoom={12}
+            style={{ textField: ['get', 'name'], textSize: 12, textOffset: [0, 1.5], textHaloColor: '#ffffff', textHaloWidth: 1.5 }}
+          />
+        </GeoJSONSource>
         <GeoJSONSource id="pois" data={poiGeo}>
           <Layer
             id="poi-dots"
@@ -325,6 +377,39 @@ export default function MapScreen() {
           {denied ? <ThemedText type="small">{t.map.permission}</ThemedText> : null}
           {!fix && !denied ? <ThemedText type="small" themeColor="textSecondary">{t.map.locating}</ThemedText> : null}
 
+          {picked ? (
+            <View style={styles.picked}>
+              <ThemedText type="smallBold">
+                📍 {picked[1].toFixed(5)}, {picked[0].toFixed(5)}
+              </ThemedText>
+              <View style={styles.regionBtns}>
+                <Btn
+                  label={`🚗 ${t.map.navigate}`}
+                  disabled={!fix}
+                  onPress={() => {
+                    nav.start(picked);
+                    setPicked(null);
+                  }}
+                />
+                <Btn label={m.common.cancel} onPress={() => setPicked(null)} />
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                {m.points.saveAs}
+              </ThemedText>
+              <View style={styles.kinds}>
+                {PLACE_KINDS.map((k) => (
+                  <Btn
+                    key={k}
+                    label={`${PLACE_ICON[k]} ${m.points.kinds[k]}`}
+                    onPress={() => {
+                      mine.addPlace({ name: m.points.kinds[k], kind: k, at: picked });
+                      setPicked(null);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
           {navigating ? (
             <Btn label={t.map.stop} onPress={nav.stop} />
           ) : (
@@ -447,6 +532,8 @@ const styles = StyleSheet.create({
   poiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   poiText: { flex: 1 },
   regionBtns: { flexDirection: 'row', gap: Spacing.two },
+  picked: { gap: Spacing.two, paddingBottom: Spacing.two },
+  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   locate: {
     position: 'absolute',
     right: Spacing.three,

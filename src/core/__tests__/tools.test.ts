@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { altitudeFromPressure, pressureTrend } from '../tools/baro';
 import { cardinal, smoothHeading } from '../tools/compass';
 import { emergencyFor } from '../tools/emergency-numbers';
+import { parseTimes, stockDays } from '../tools/meds';
 import { pulses, toMorse } from '../tools/morse';
 import { sirenWav, whistleWav } from '../tools/sound';
 import { daylightLeftMin, sunTimes } from '../tools/sun';
@@ -104,5 +105,35 @@ describe('quake detector', () => {
     expect(triggered).toBe(false);
     feed(50 * 4, 0.05); // 4 s of shaking
     expect(triggered).toBe(true);
+  });
+});
+
+describe('energy budget', () => {
+  it('turns batteries and fuel into days', async () => {
+    const { energyBudget } = await import('../tools/energy');
+    const r = energyBudget({
+      powerbankMah: 20_000, carBatteryAh: 60, stationWh: 0, fuelL: 10, genLph: 0.5, genW: 2000,
+      phoneCharges: 2, ledHours: 4, radioHours: 2, fridgeHours: 4, otherWh: 0,
+    });
+    // 62.9 + 306 = 369 Wh stored, 36 + 20 + 6 = 62 Wh/day
+    expect(r.storedWh).toBe(369);
+    expect(r.dailyWh).toBe(62);
+    expect(r.batteryDays).toBe(5.9);
+    expect(r.genHours).toBe(20);
+    expect(r.genDays).toBe(5);
+  });
+});
+
+describe('meds', () => {
+  it('parses times', () => {
+    expect(parseTimes('08:00, 20:30 9 25:00')).toEqual([
+      { hour: 8, minute: 0 },
+      { hour: 20, minute: 30 },
+      { hour: 9, minute: 0 },
+    ]);
+  });
+  it('counts stock days', () => {
+    expect(stockDays(10, 2)).toBe(5);
+    expect(stockDays(10, 0)).toBeNull();
   });
 });

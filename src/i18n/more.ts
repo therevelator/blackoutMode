@@ -168,6 +168,7 @@ const ro = {
     kinds: { water: 'Sursă de apă', cache: 'Provizii ascunse', meet: 'Punct de întâlnire', shelter: 'Adăpost', other: 'Altceva' },
     empty: 'Niciun punct salvat.',
     navigate: 'Navighează',
+    saveAs: 'Sau salvează punctul ca:',
   },
   energy: {
     title: 'Autonomie energie',
@@ -422,6 +423,7 @@ const en: More = {
     kinds: { water: 'Water source', cache: 'Supply cache', meet: 'Meeting point', shelter: 'Shelter', other: 'Other' },
     empty: 'No places saved.',
     navigate: 'Navigate',
+    saveAs: 'Or save the spot as:',
   },
   energy: {
     title: 'Energy autonomy',

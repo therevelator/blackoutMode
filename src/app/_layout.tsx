@@ -6,6 +6,7 @@ import AppTabs from '@/components/app-tabs';
 import { HouseholdProvider } from '@/state/household';
 import { InventoryProvider } from '@/state/inventory';
 import { MessagesProvider } from '@/state/messages';
+import { PlacesProvider } from '@/state/places';
 import { ModelProvider } from '@/state/model';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { SettingsProvider } from '@/state/settings';
@@ -29,7 +30,9 @@ export default function RootLayout() {
         <InventoryProvider>
           <ModelProvider>
             <MessagesProvider>
-              <Themed />
+              <PlacesProvider>
+                <Themed />
+              </PlacesProvider>
             </MessagesProvider>
           </ModelProvider>
         </InventoryProvider>
