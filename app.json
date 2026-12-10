@@ -73,7 +73,22 @@
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "BlackoutMode folosește senzorii de mișcare și presiune pentru detectorul de cutremur, barometru și altimetru."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-notifications",
+      "expo-brightness"
     ],
     "experiments": {
       "typedRoutes": true,

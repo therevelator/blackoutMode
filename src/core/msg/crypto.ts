@@ -6,9 +6,14 @@ import nacl from 'tweetnacl';
  */
 export type Identity = { publicKey: string; secretKey: string };
 
+/**
+ * `ttl` (hops left) and `via` (last relay's public key) sit outside the box: relays only
+ * ever see who it's for, never the content.
+ */
+type Hop = { ttl?: number; via?: string };
 export type Envelope =
-  | { v: 1; kind: 'msg'; from: string; to: string; mid: string; ts: number; nonce: string; box: string }
-  | { v: 1; kind: 'ack'; from: string; to: string; mid: string };
+  | ({ v: 1; kind: 'msg'; from: string; to: string; mid: string; ts: number; nonce: string; box: string } & Hop)
+  | ({ v: 1; kind: 'ack'; from: string; to: string; mid: string } & Hop);
 
 export type Plain = { text: string; lat?: number; lng?: number; sos?: boolean };
 

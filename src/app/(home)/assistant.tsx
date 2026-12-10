@@ -8,6 +8,8 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { STRINGS } from '@/i18n/strings';
+import { findGuides } from '@/core/ai/guides';
+import { BOOK, excerpt } from '@/core/library';
 import { ask, type ChatTurn } from '@/services/llm';
 import { placeContext } from '@/services/nearby';
 import { useModel } from '@/state/model';
@@ -16,7 +18,7 @@ import { useSettings } from '@/state/settings';
 type Msg = ChatTurn & { sources?: string[] };
 
 export default function AssistantScreen() {
-  const { t, lang } = useSettings();
+  const { t, m: more, lang, lowPower } = useSettings();
   const theme = useTheme();
   const { active } = useModel();
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -26,8 +28,21 @@ export default function AssistantScreen() {
 
   const send = async () => {
     const q = input.trim();
-    if (!q || !active || busy) return;
+    if (!q || busy) return;
     setInput('');
+    if (lowPower || !active) {
+      // No model (or saving battery): answer straight from the survival book.
+      const found = findGuides(q, 1);
+      const c = found[0] && BOOK.find((b) => b.id === found[0].id);
+      setMsgs((m) => [
+        ...m,
+        { role: 'user', text: q },
+        c
+          ? { role: 'assistant', text: excerpt(c, lang, 2500), sources: [c.title[lang]] }
+          : { role: 'assistant', text: more.book.noHits },
+      ]);
+      return;
+    }
     const history = msgs.map(({ role, text }) => ({ role, text }));
     setMsgs((m) => [...m, { role: 'user', text: q }]);
     setBusy(true);
@@ -46,13 +61,17 @@ export default function AssistantScreen() {
   return (
     <Page>
       <Card title={t.assistant.title}>
-        {!active ? (
+        {lowPower ? (
+          <ThemedText type="small" themeColor="textSecondary">{more.settings.bookOnly}</ThemedText>
+        ) : !active ? (
           <>
-            <ThemedText type="small" themeColor="textSecondary">{t.assistant.noModel}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t.assistant.noModel} {more.settings.bookOnly}
+            </ThemedText>
             <Btn label={t.food.getModel} onPress={() => router.navigate('/settings')} />
           </>
-        ) : (
-          <>
+        ) : null}
+        <>
             {msgs.map((m, i) => (
               <ThemedView key={i} type={m.role === 'user' ? 'backgroundSelected' : 'background'} style={styles.bubble}>
                 <ThemedText type="small">{m.text}</ThemedText>
@@ -83,8 +102,7 @@ export default function AssistantScreen() {
               <Btn label={t.assistant.clear} onPress={() => setMsgs([])} disabled={busy} />
             ) : null}
             <ThemedText type="small" themeColor="textSecondary">{t.assistant.disclaimer}</ThemedText>
-          </>
-        )}
+        </>
       </Card>
     </Page>
   );

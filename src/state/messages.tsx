@@ -17,6 +17,7 @@ import {
   type Plain,
 } from '@/core/msg/crypto';
 import { chunk, Reassembler } from '@/core/msg/frames';
+import { envKey, nextHop, RelayQueue, type Relayed } from '@/core/msg/mesh';
 import { readJson, writeJson } from '@/services/store';
 
 import { bleAvailable, bleSend, onBle, startBle, stopBle } from '../../modules/ble-messaging/src';
@@ -25,7 +26,7 @@ import { bleAvailable, bleSend, onBle, startBle, stopBle } from '../../modules/b
 nacl.setPRNG((x, n) => x.set(getRandomBytes(n)));
 
 export type Contact = { publicKey: string; name: string };
-export type MsgStatus = 'queued' | 'sent' | 'delivered' | 'received';
+export type MsgStatus = 'queued' | 'relayed' | 'sent' | 'delivered' | 'received';
 export type Message = Plain & { mid: string; peer: string; out: boolean; ts: number; status: MsgStatus };
 
 type Saved = { identity?: Identity; name?: string; contacts?: Contact[]; messages?: Message[]; outbox?: Envelope[] };
@@ -45,6 +46,8 @@ type Messages = {
   send: (to: string, plain: Plain) => void;
   start: () => Promise<boolean>;
   running: boolean;
+  /** Messages for other people this phone is carrying (mesh relay). */
+  carrying: number;
 };
 
 const Ctx = createContext<Messages | null>(null);
@@ -74,6 +77,10 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
   const [inRange, setInRange] = useState<Set<string>>(new Set());
   const [bleState, setBleState] = useState('idle');
   const [running, setRunning] = useState(false);
+  const [carrying, setCarrying] = useState(0);
+  const relay = useRef(new RelayQueue());
+  /** Own queued messages already handed to a relay phone: `${key}>${peer}`. */
+  const ownHanded = useRef(new Set<string>());
 
   const maxWrite = useRef(new Map<string, number>());
   const reassembler = useRef(new Reassembler());
@@ -100,7 +107,16 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
     writeJson('messages', next);
   }, []);
 
+  const saveRelay = useCallback(() => {
+    setCarrying(relay.current.size);
+    writeJson('mesh', relay.current.toJSON());
+  }, []);
+
   useEffect(() => {
+    readJson<{ items?: Relayed[]; seen?: string[] }>('mesh', {}).then((m) => {
+      relay.current = new RelayQueue(m.items ?? [], m.seen ?? []);
+      setCarrying(relay.current.size);
+    });
     readJson<Saved>('messages', {}).then((s) => {
       const id = s.identity ?? newIdentity();
       latest.current = {
@@ -136,34 +152,57 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
-  const transmit = useCallback(async (env: Envelope): Promise<boolean> => {
-    const size = maxWrite.current.get(env.to);
+  const transmit = useCallback(async (env: Envelope, peer = env.to): Promise<boolean> => {
+    const size = maxWrite.current.get(peer);
     if (!size) return false;
     const id = new DataView(getRandomBytes(4).buffer).getUint32(0);
     const parts = chunk(encodeEnvelope(env), id, Math.min(size, 512)).map(b64);
     try {
-      await bleSend(env.to, parts);
+      await bleSend(peer, parts);
       return true;
     } catch {
       return false;
     }
   }, []);
 
-  /** Sends whatever is waiting for this peer. Messages stay queued until the write succeeds. */
+  /**
+   * Sends whatever is waiting for this peer: our messages for it, then (mesh) copies of our
+   * messages for people out of range and the messages we carry for others.
+   * Our own messages stay queued until written directly or acknowledged.
+   */
   const flush = useCallback(
     async (peer: string) => {
+      const me = latest.current.identity?.publicKey;
+      if (!me) return;
       const waiting = latest.current.outbox.filter((e) => e.to === peer);
       for (const env of waiting) {
         if (!(await transmit(env))) return;
         updateOutbox((o) => o.filter((e) => !(e.to === env.to && e.mid === env.mid && e.kind === env.kind)));
         if (env.kind === 'msg') {
           updateMessages((ms) =>
-            ms.map((m) => (m.mid === env.mid && m.out && m.status === 'queued' ? { ...m, status: 'sent' } : m)),
+            ms.map((m) => (m.mid === env.mid && m.out && (m.status === 'queued' || m.status === 'relayed') ? { ...m, status: 'sent' } : m)),
           );
         }
       }
+      const others = latest.current.outbox.filter((e) => e.to !== peer && !maxWrite.current.has(e.to));
+      for (const env of others) {
+        const tag = `${envKey(env)}>${peer}`;
+        if (ownHanded.current.has(tag)) continue;
+        if (!(await transmit(nextHop(env, me, false), peer))) return;
+        ownHanded.current.add(tag);
+        if (env.kind === 'msg') {
+          updateMessages((ms) => ms.map((m) => (m.mid === env.mid && m.out && m.status === 'queued' ? { ...m, status: 'relayed' } : m)));
+        }
+      }
+      let changed = false;
+      for (const env of relay.current.forPeer(peer)) {
+        if (!(await transmit(nextHop(env, me, env.to === peer), peer))) break;
+        relay.current.handed(env, peer);
+        changed = true;
+      }
+      if (changed) saveRelay();
     },
-    [transmit, updateMessages, updateOutbox],
+    [transmit, updateMessages, updateOutbox, saveRelay],
   );
 
   const enqueue = useCallback(
@@ -177,8 +216,18 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
   const receive = useCallback(
     (env: Envelope) => {
       const me = latest.current.identity;
-      if (!me || env.to !== me.publicKey) return;
+      if (!me) return;
+      if (env.kind === 'ack') relay.current.delivered(env.to, env.from, env.mid);
+      if (env.to !== me.publicKey) {
+        // Not for us: carry it and pass it on to everyone in range.
+        if (env.from === me.publicKey || !relay.current.add(env)) return;
+        saveRelay();
+        for (const peer of maxWrite.current.keys()) flush(peer);
+        return;
+      }
+      relay.current.markSeen(env);
       if (env.kind === 'ack') {
+        updateOutbox((o) => o.filter((e) => !(e.kind === 'msg' && e.mid === env.mid && e.to === env.from)));
         updateMessages((ms) => ms.map((m) => (m.out && m.mid === env.mid ? { ...m, status: 'delivered' } : m)));
         return;
       }
@@ -191,7 +240,7 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
         { ...plain, mid: env.mid, peer: env.from, out: false, ts: env.ts, status: 'received' },
       ]);
     },
-    [enqueue, updateMessages],
+    [enqueue, updateMessages, updateOutbox, flush, saveRelay],
   );
 
   useEffect(() => {
@@ -289,8 +338,9 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
       send,
       start,
       running,
+      carrying,
     }),
-    [ready, bleState, identity, name, setName, contacts, addContact, removeContact, messages, inRange, send, start, running],
+    [carrying, ready, bleState, identity, name, setName, contacts, addContact, removeContact, messages, inRange, send, start, running],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,6 +1,7 @@
 import { Alert, View } from 'react-native';
 
 import { Btn, Card, Row, Screen, Toggle } from '@/components/form';
+import { unload } from '@/services/llm';
 import { ThemedText } from '@/components/themed-text';
 import { formatGb, totalBytes } from '@/core/models';
 import { NotEnoughSpaceError } from '@/services/model-download';
@@ -8,7 +9,7 @@ import { useModel } from '@/state/model';
 import { useSettings } from '@/state/settings';
 
 export default function SettingsScreen() {
-  const { t, lang, setLang, voice, setVoice } = useSettings();
+  const { t, m: more, lang, setLang, voice, setVoice, lowPower, setLowPower } = useSettings();
   const model = useModel();
 
   const download = async (id: string) => {
@@ -30,6 +31,17 @@ export default function SettingsScreen() {
       </Card>
       <Card>
         <Toggle label={t.settings.voice} value={voice} onChange={setVoice} />
+      </Card>
+      <Card>
+        <Toggle
+          label={`🔋 ${more.settings.lowPower}`}
+          value={lowPower}
+          onChange={(v) => {
+            setLowPower(v);
+            if (v) unload().catch(() => {});
+          }}
+        />
+        <ThemedText type="small" themeColor="textSecondary">{more.settings.lowPowerHint}</ThemedText>
       </Card>
       <Card title={t.settings.model}>
         <ThemedText type="small" themeColor="textSecondary">

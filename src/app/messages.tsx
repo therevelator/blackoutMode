@@ -73,6 +73,7 @@ function MeCard() {
       ) : null}
       {!m.running ? <Btn label={t.messages.start} onPress={m.start} /> : null}
       {status ? <ThemedText type="small">{status}</ThemedText> : null}
+      <ThemedText type="small" themeColor="textSecondary">{t.messages.mesh.replace('{n}', String(m.carrying))}</ThemedText>
       {Platform.OS === 'ios' ? (
         <ThemedText type="small" themeColor="textSecondary">{t.messages.iosNote}</ThemedText>
       ) : null}

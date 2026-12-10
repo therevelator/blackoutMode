@@ -252,6 +252,7 @@ const ro = {
   settings: {
     lowPower: 'Mod economie extremă',
     lowPowerHint: 'Ecran negru, doar uneltele de bază pe ecranul principal, fără model AI încărcat.',
+    bookOnly: 'Răspunsurile vin direct din cartea de supraviețuire, fără model AI.',
   },
 };
 
@@ -510,6 +511,7 @@ const en: More = {
   settings: {
     lowPower: 'Extreme battery saver',
     lowPowerHint: 'Black screen, only the basic tools on the home screen, no AI model loaded.',
+    bookOnly: 'Answers come straight from the survival book, without the AI model.',
   },
 };
 
