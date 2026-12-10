@@ -1,7 +1,7 @@
 import { initLlama, type LlamaContext, type RNLlamaOAICompatibleMessage } from 'llama.rn';
 
 import { FOOD_SCHEMA, foodPrompt, parseFoodJsonStrict } from '@/core/ai/food-vision';
-import { detectLang, findGuides, isLooping, systemPrompt, trimLoop, type Guide } from '@/core/ai/guides';
+import { cleanAnswer, detectLang, findGuides, isLooping, systemPrompt, trimLoop, type Guide } from '@/core/ai/guides';
 import type { FoodItem } from '@/core/food';
 import type { ModelEntry } from '@/core/models';
 import type { Lang } from '@/i18n/strings';
@@ -88,10 +88,10 @@ export async function ask(
         looped = true;
         c.stopCompletion();
       }
-      onToken(looped ? trimLoop(acc) : acc);
+      onToken(cleanAnswer(looped ? trimLoop(acc) : acc));
     },
   );
-  const text = looped || isLooping(res.text) ? trimLoop(res.text || acc) : res.text.trim();
+  const text = cleanAnswer(looped || isLooping(res.text) ? trimLoop(res.text || acc) : res.text.trim());
   return { text, guides };
 }
 

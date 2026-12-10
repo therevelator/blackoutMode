@@ -9,7 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { STRINGS } from '@/i18n/strings';
 import { findGuides } from '@/core/ai/guides';
-import { BOOK, excerpt } from '@/core/library';
+import { BOOK, excerptFor } from '@/core/library';
 import { ask, type ChatTurn } from '@/services/llm';
 import { placeContext } from '@/services/nearby';
 import { useModel } from '@/state/model';
@@ -38,7 +38,7 @@ export default function AssistantScreen() {
         ...m,
         { role: 'user', text: q },
         c
-          ? { role: 'assistant', text: excerpt(c, lang, 2500), sources: [c.title[lang]] }
+          ? { role: 'assistant', text: excerptFor(c, lang, q, 2500), sources: [c.title[lang]] }
           : { role: 'assistant', text: more.book.noHits },
       ]);
       return;

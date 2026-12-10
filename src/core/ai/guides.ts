@@ -2,7 +2,7 @@
  * Small offline knowledge base the assistant answers from. Each answer cites
  * the guide it used. Short on purpose: practical steps, no diagnosis.
  */
-import { BOOK, excerpt } from '../library';
+import { BOOK, excerpt, excerptFor } from '../library';
 
 export type Guide = { id: string; keywords: string[]; title: Record<'ro' | 'en', string>; body: Record<'ro' | 'en', string> };
 
@@ -96,7 +96,10 @@ export function findGuides(question: string, max = 2): Guide[] {
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, max)
-    .map((x) => x.g);
+    .map(({ g }) => {
+      const c = BOOK.find((b) => b.id === g.id);
+      return c ? { ...g, body: { ro: excerptFor(c, 'ro', question), en: excerptFor(c, 'en', question) } } : g;
+    });
 }
 
 const RO_WORDS = /\b(cum|ce|unde|cand|când|este|sunt|pot|fac|am|nu|si|și|de|la|pentru|apa|apă|curent|mancare|mâncare|telefonul|daca|dacă)\b/i;
@@ -119,16 +122,21 @@ export function systemPrompt(lang: 'ro' | 'en', guides: Guide[], modelName?: str
       ? `\n\nUnde e utilizatorul acum (folosește când întreabă de locuri apropiate, nu inventa altele):\n${place}`
       : `\n\nWhere the user is now (use it for questions about nearby places, do not invent others):\n${place}`
     : '';
-  const ctx = guides.map((g) => `[${g.title[lang]}]\n${g.body[lang]}`).join('\n\n');
+  const ctx = guides.map((g) => `${g.title[lang]}:\n${g.body[lang]}`).join('\n\n');
+  // The app shows which chapter was used under the answer, so the model must not talk about guides.
   return lang === 'ro'
-    ? `Ești asistentul offline BlackoutMode pentru situații de urgență${modelName ? `, rulezi local pe telefon cu modelul ${modelName}` : ''}. ` +
-        `Răspunzi în română, scurt (cel mult 8 rânduri), cu pași practici, fără să repeți idei. ` +
-        `Pentru sfaturi de siguranță sau medicale folosește doar ghidurile de mai jos și spune din ce ghid ai luat informația. ` +
-        `Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.\n\nGhiduri:\n${ctx || '(niciun ghid potrivit)'}${where}`
-    : `You are the BlackoutMode offline emergency assistant${modelName ? `, running locally on the phone with the ${modelName} model` : ''}. ` +
-        `Answer in English, briefly (at most 8 lines), with practical steps and no repetition. ` +
-        `For safety or medical advice use only the guides below and say which guide you used. ` +
-        `Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.\n\nGuides:\n${ctx || '(no matching guide)'}${where}`;
+    ? `Ești asistentul offline BlackoutMode pentru situații de urgență și supraviețuire${modelName ? `, rulezi local pe telefon cu modelul ${modelName}` : ''}. ` +
+        `Răspunzi în română, direct la întrebare, cel mult 8 rânduri, cu pași concreți numerotați. Nu repeta întrebarea și nu vorbi despre ghiduri sau instrucțiuni. ` +
+        (ctx
+          ? `Bazează-te pe informațiile de mai jos; nu le contrazice.\n\nInformații verificate:\n${ctx}`
+          : `Răspunde din ce știi sigur despre supraviețuire și prim ajutor. Dacă nu ești sigur, spune asta. Nu inventa locuri sau numere.`) +
+        ` Nu pune diagnostice. Când e vorba de viață sau rănire gravă, spune să sune la 112.${where}`
+    : `You are the BlackoutMode offline emergency and survival assistant${modelName ? `, running locally on the phone with the ${modelName} model` : ''}. ` +
+        `Answer in English, directly, at most 8 lines, with concrete numbered steps. Don't repeat the question and don't talk about guides or instructions. ` +
+        (ctx
+          ? `Base your answer on the information below; don't contradict it.\n\nVerified information:\n${ctx}`
+          : `Answer from what you know for sure about survival and first aid. If unsure, say so. Don't invent places or numbers.`) +
+        ` Do not diagnose. When life or serious injury is at stake, tell the user to call the emergency number.${where}`;
 }
 
 /**
@@ -204,4 +212,19 @@ export function locationContext(
     lines.push(lang === 'ro' ? 'Nu există hărți descărcate pentru zona asta.' : 'No downloaded maps for this area.');
   }
   return lines.join('\n');
+}
+
+/** Drop prompt echoes small models sometimes start with ("Use the guide: ...", "(no matching guide)"). */
+export function cleanAnswer(text: string): string {
+  const lines = text.split('\n');
+  while (
+    lines.length > 1 &&
+    /^\s*(\(?(no matching guide|niciun ghid potrivit)\)?|(use|using) the guide|folose[sș]te ghidul|ghid(ul)?\s*:|guide\s*:)/i.test(lines[0])
+  ) {
+    lines.shift();
+  }
+  return lines
+    .join('\n')
+    .replace(/\(?(no matching guide|niciun ghid potrivit)\)?/gi, '')
+    .trim();
 }

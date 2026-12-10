@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { findGuides } from '../ai/guides';
+
+import { cleanAnswer, findGuides, systemPrompt } from '../ai/guides';
 import { BOOK, blocks, chapter, excerpt, searchBook } from '../library';
 
 describe('survival book', () => {
@@ -28,5 +29,22 @@ describe('survival book', () => {
   it('feeds the assistant from the book', () => {
     expect(findGuides('cum fac resuscitare?').map((g) => g.id)).toContain('cpr');
     expect(findGuides('ce fac la cutremur').map((g) => g.id)).toContain('earthquake');
+  });
+});
+
+describe('assistant answers', () => {
+  it('finds the wildlife chapter for bears and dogs', () => {
+    expect(findGuides('What do I do if a bear attacks?')[0].id).toBe('wildlife');
+    expect(findGuides('m-a mușcat un câine')[0].id).toBe('wildlife');
+    expect(findGuides('What do I do if a bear attacks?')[0].body.en).toMatch(/lie on your stomach/);
+  });
+  it('strips prompt echoes', () => {
+    expect(cleanAnswer('Use the guide: "Bears" (no matching guide)\n1. Stay calm')).toBe('1. Stay calm');
+    expect(cleanAnswer('Folosește ghidul: Urs\nStai calm')).toBe('Stai calm');
+    expect(cleanAnswer('1. Stay calm')).toBe('1. Stay calm');
+  });
+  it('never puts a no-guide placeholder in the prompt', () => {
+    expect(systemPrompt('en', [])).not.toMatch(/no matching guide/);
+    expect(systemPrompt('ro', [])).not.toMatch(/niciun ghid/);
   });
 });

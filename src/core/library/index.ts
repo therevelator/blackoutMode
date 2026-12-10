@@ -4,10 +4,11 @@ import { HOME } from './home';
 import { OUTDOOR } from './outdoor';
 import type { BookGroup, Chapter, Lang } from './types';
 import { WATER_FOOD } from './water-food';
+import { WILDLIFE } from './wildlife';
 
 export type { BookGroup, Chapter, Lang } from './types';
 
-export const BOOK: Chapter[] = [...FIRST_AID, ...WATER_FOOD, ...DISASTERS, ...OUTDOOR, ...HOME];
+export const BOOK: Chapter[] = [...FIRST_AID, ...WATER_FOOD, ...DISASTERS, ...OUTDOOR, ...WILDLIFE, ...HOME];
 export const BOOK_GROUPS: BookGroup[] = ['aid', 'water', 'disaster', 'outdoor', 'home'];
 
 export function chapter(id: string): Chapter | undefined {
@@ -65,4 +66,39 @@ export function excerpt(c: Chapter, lang: Lang, max = 1400): string {
     .map((b) => (b.kind === 'h' ? `${b.text}:` : b.kind === 'warn' ? `IMPORTANT: ${b.text}` : `- ${b.text}`))
     .join('\n');
   return text.length <= max ? text : `${text.slice(0, text.lastIndexOf('\n', max))}\n...`;
+}
+
+/**
+ * Excerpt focused on a question: sections whose text matches the question's words come
+ * first, so the relevant part survives the length cap (e.g. "bear attacks" in a long chapter).
+ */
+export function excerptFor(c: Chapter, lang: Lang, question: string, max = 1400): string {
+  const words = fold(question).match(/[a-z0-9]{3,}/g) ?? [];
+  if (!words.length) return excerpt(c, lang, max);
+  const sections: { text: string; score: number; i: number }[] = [];
+  let cur: string[] = [];
+  const close = () => {
+    if (!cur.length) return;
+    const text = cur.join('\n');
+    const f = fold(text);
+    sections.push({ text, score: words.filter((w) => f.includes(w)).length, i: sections.length });
+    cur = [];
+  };
+  for (const b of blocks(c.body[lang])) {
+    if (b.kind === 'h') close();
+    cur.push(b.kind === 'h' ? `${b.text}:` : b.kind === 'warn' ? `IMPORTANT: ${b.text}` : `- ${b.text}`);
+  }
+  close();
+  const picked: typeof sections = [];
+  let len = 0;
+  for (const sct of [...sections].sort((a, b) => b.score - a.score || a.i - b.i)) {
+    if (len + sct.text.length > max && picked.length) continue;
+    picked.push(sct);
+    len += sct.text.length + 1;
+  }
+  return picked
+    .sort((a, b) => a.i - b.i)
+    .map((x) => x.text)
+    .join('\n')
+    .slice(0, max);
 }
