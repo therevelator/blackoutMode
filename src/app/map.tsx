@@ -26,11 +26,13 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   AreaTooLargeError,
   deleteRegion,
+  completeRegion,
   downloadRegion,
   listRegions,
   loadRegion,
   MAP_STYLE,
   planDownload,
+  PartialDownloadError,
   type DownloadProgress,
   type Region,
 } from '@/services/regions';
@@ -187,19 +189,38 @@ export default function MapScreen() {
 
   const onRegion = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => setBounds(e.nativeEvent.bounds);
 
+  const explain = (e: unknown) => {
+    if (e instanceof PartialDownloadError) {
+      const parts = (e.region.missing ?? []).map((p) => t.map.part[p]).join(', ');
+      Alert.alert(t.map.partialTitle, t.map.partialBody.replace('{parts}', parts));
+    } else if (e instanceof AreaTooLargeError) {
+      Alert.alert(e.kind === 'tiles' ? t.map.tooLargeTiles : t.map.tooLargeRoads);
+    } else {
+      Alert.alert(t.map.failed, e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const download = async () => {
     if (!bounds) return;
     try {
       const name = new Date().toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-GB');
       await downloadRegion(name, bounds, setProgress);
-      setRegions(await listRegions());
     } catch (e) {
-      Alert.alert(
-        e instanceof AreaTooLargeError ? (e.kind === 'tiles' ? t.map.tooLargeTiles : t.map.tooLargeRoads) : t.map.failed,
-        e instanceof AreaTooLargeError ? undefined : String(e),
-      );
+      explain(e);
     } finally {
       setProgress(null);
+      setRegions(await listRegions());
+    }
+  };
+
+  const retry = async (id: string) => {
+    try {
+      await completeRegion(id, setProgress);
+    } catch (e) {
+      explain(e);
+    } finally {
+      setProgress(null);
+      setRegions(await listRegions());
     }
   };
 
@@ -390,8 +411,15 @@ export default function MapScreen() {
               {regions.map((r) => (
                 <Row
                   key={r.id}
-                  label={`${r.name} · ${Math.round(planDownload(r.bbox).areaKm2)} km² · ${r.poiCount} POI`}
-                  value={<Btn label={t.map.delete} onPress={() => remove(r.id)} />}
+                  label={`${r.name} · ${Math.round(planDownload(r.bbox).areaKm2)} km² · ${r.poiCount} POI${
+                    r.missing?.length ? ` · ${t.map.missing}: ${r.missing.map((p) => t.map.part[p]).join(', ')}` : ''
+                  }`}
+                  value={
+                    <View style={styles.regionBtns}>
+                      {r.missing?.length ? <Btn label={t.map.retry} onPress={() => retry(r.id)} disabled={!!progress} /> : null}
+                      <Btn label={t.map.delete} onPress={() => remove(r.id)} />
+                    </View>
+                  }
                 />
               ))}
             </>
@@ -418,6 +446,7 @@ const styles = StyleSheet.create({
   chipOn: { color: '#ffffff' },
   poiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   poiText: { flex: 1 },
+  regionBtns: { flexDirection: 'row', gap: Spacing.two },
   locate: {
     position: 'absolute',
     right: Spacing.three,
