@@ -131,7 +131,7 @@ const ro = {
     empty: 'Niciun mesaj. Mesajele așteaptă până când contactul e în raza Bluetooth (zeci de metri).',
   },
   assistant: {
-    title: 'Asistent',
+    title: 'Chat cu asistentul AI',
     placeholder: 'Întreabă ceva (apă, mâncare, frig, prim ajutor...)',
     send: 'Trimite',
     noModel: 'Asistentul are nevoie de un model AI. Descarcă-l din Setări → Model AI, cât ai net.',
@@ -319,7 +319,7 @@ const en: Dict = {
     empty: 'No messages. Messages wait until the contact is in Bluetooth range (tens of meters).',
   },
   assistant: {
-    title: 'Assistant',
+    title: 'Chat with the AI assistant',
     placeholder: 'Ask something (water, food, cold, first aid...)',
     send: 'Send',
     noModel: 'The assistant needs an AI model. Download one in Settings → AI model while you are online.',

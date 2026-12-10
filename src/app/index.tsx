@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -45,16 +46,12 @@ export default function HomeScreen() {
 
   return (
     <Screen title={t.home.title}>
-      <Card title={t.home.ready}>
-        <Row label={t.home.model} value={active ? active.name : t.home.none} />
-        <Row label={t.rations.water} value={`${potableL} L`} />
-        <Row label={t.food.title} value={String(food.length)} />
-        <Row label={t.prep.target} value={`${targetDaysFor(country)} ${t.rations.days}`} />
-      </Card>
-
       <Card title={t.assistant.title}>
         {!active ? (
-          <ThemedText type="small" themeColor="textSecondary">{t.assistant.noModel}</ThemedText>
+          <>
+            <ThemedText type="small" themeColor="textSecondary">{t.assistant.noModel}</ThemedText>
+            <Btn label={t.food.getModel} onPress={() => router.navigate('/settings')} />
+          </>
         ) : (
           <>
             {msgs.map((m, i) => (
@@ -86,6 +83,12 @@ export default function HomeScreen() {
             <ThemedText type="small" themeColor="textSecondary">{t.assistant.disclaimer}</ThemedText>
           </>
         )}
+      </Card>
+      <Card title={t.home.ready}>
+        <Row label={t.home.model} value={active ? active.name : t.home.none} />
+        <Row label={t.rations.water} value={`${potableL} L`} />
+        <Row label={t.food.title} value={String(food.length)} />
+        <Row label={t.prep.target} value={`${targetDaysFor(country)} ${t.rations.days}`} />
       </Card>
     </Screen>
   );
